@@ -6,6 +6,11 @@ export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
+  systemRole: string;
+  status: string;
+  organizationId: string;
+  organizationName: string;
+  organizationRole: string;
 }
 
 interface AuthPageProps {
@@ -15,7 +20,8 @@ interface AuthPageProps {
 
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const invitationToken = new URLSearchParams(window.location.search).get('invite') || '';
+  const [mode, setMode] = useState<'login' | 'register'>(invitationToken ? 'register' : 'login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,10 +44,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ fullName, email, password })
+        body: JSON.stringify({ fullName, email, password, ...(mode === 'register' && invitationToken ? { inviteToken: invitationToken } : {}) })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Your request could not be completed.');
+      if (mode === 'login' && invitationToken) {
+        const accepted = await fetch('/api/org/invitations/accept', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ inviteToken: invitationToken })
+        });
+        const acceptedPayload = await accepted.json();
+        if (!accepted.ok) throw new Error(acceptedPayload.error || 'Unable to accept this invitation.');
+        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const sessionPayload = await sessionResponse.json();
+        if (sessionResponse.ok && sessionPayload.user) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          onAuthenticated(sessionPayload.user as AuthUser);
+          return;
+        }
+      }
+      if (invitationToken) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       onAuthenticated(payload.user as AuthUser);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Please try again.');
