@@ -4,12 +4,12 @@
 
 1. Create and sign in to the Veltrix account that will own the platform.
 2. In Vercel, open the **veltrix** project and go to **Settings → Environment Variables**.
-3. Add `VELTRIX_SUPER_ADMIN_EMAIL` with the exact email address of that existing account.
+3. Add `VELTRIX_SUPER_ADMIN_USER_ID` with the unique user ID of that existing account.
 4. Select **Production** as the environment (add Preview separately only when intentionally testing against a separate Preview database).
 5. Redeploy the reviewed production build. On database initialization, the matching existing account is promoted to `super_admin`.
 6. Sign out and sign back in. The **Admin** navigation item should appear.
 
-Do not set this variable to an email address whose account you do not control. The current authentication system uses email + password accounts; email ownership verification has not yet been integrated.
+To obtain the ID, sign in to the live site in your browser, then open `https://veltrix-product.vercel.app/api/auth/session` in another tab and copy the `user.id` value from the JSON response. Use only the ID from an account you control.
 
 ## Client workspaces
 
