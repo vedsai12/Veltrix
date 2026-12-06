@@ -1,0 +1,52 @@
+# Veltrix Administration and Client Workspaces
+
+## Super Admin bootstrap
+
+1. Create and sign in to the Veltrix account that will own the platform.
+2. In Vercel, open the **veltrix** project and go to **Settings → Environment Variables**.
+3. Add `VELTRIX_SUPER_ADMIN_USER_ID` with the unique user ID of that existing account.
+4. Select **Production** as the environment (add Preview separately only when intentionally testing against a separate Preview database).
+5. Redeploy the reviewed production build. On database initialization, the matching existing account is promoted to `super_admin`.
+6. Sign out and sign back in. The **Admin** navigation item should appear.
+
+To obtain the ID, sign in to the live site in your browser, then open `https://veltrix-product.vercel.app/api/auth/session` in another tab and copy the `user.id` value from the JSON response. Use only the ID from an account you control.
+
+## Client workspaces
+
+- Each self-registered account receives a private organization workspace.
+- Saved competitor profiles, research reports, and competitor snapshots are scoped by organization.
+- A workspace owner or admin can open **Team management** and create a single-use invitation link for an email address.
+- Invitation links expire after seven days and are bound to the invited email address.
+- Send the generated link to that person yourself. The current build generates invitation links but does not send email because no outbound email provider is configured.
+- A new user can create an account from the invite link. An existing user can sign in from that link to join the invited organization.
+
+## Super Admin controls
+
+- View account and workspace totals.
+- Search user accounts and client workspaces.
+- Edit non-admin account names and email addresses.
+- Suspend and restore non-admin accounts. Suspension deletes their active sessions.
+- Delete non-admin accounts. If the account is the last workspace member, the workspace and its tenant-owned data are deleted. If other members remain, the workspace is retained and ownership is transferred when necessary.
+- Rename client workspaces.
+
+Super Admin identity is protected from the account edit, suspend, and delete controls.
+
+## Before onboarding paying customers
+
+- Configure and verify an email delivery provider for account verification and invitation delivery.
+- Run a multi-account isolation test with at least two distinct client organizations and two users in one organization.
+- Verify database backups and restore procedures before enabling permanent account deletion for live customer data.
+- Add audit logging and production monitoring for administrative actions.
+
+
+## Password recovery
+
+- The sign-in screen includes **Forgot password?**.
+- Reset requests return a generic response whether or not an active account exists, to reduce account enumeration.
+- Reset tokens are stored as SHA-256 hashes, expire after 20 minutes, and can only be used once.
+- A successful password change invalidates all active sessions for that account.
+- Outbound email uses the Resend API. Configure `RESEND_API_KEY` as a server-side Vercel environment variable.
+- For an initial personal test without a custom domain, the sender defaults to `VELTRIX <onboarding@resend.dev>`. Resend allows this test sender to deliver only to the email address registered with the Resend account. Create the Resend account with the same permanent email address used by the Veltrix account you want to recover.
+- To send password-reset email to other Veltrix users later, verify a domain in Resend and set `VELTRIX_EMAIL_FROM` to an address on that domain, such as `VELTRIX <no-reply@your-verified-domain.com>`.
+- `VELTRIX_APP_URL` is optional; it defaults to `https://veltrix-product.vercel.app`. Override it only when the canonical app URL changes.
+- Keep the Resend key server-only. Do not add it to client-side Vite variables or commit it to the repository.

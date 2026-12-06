@@ -6,6 +6,11 @@ export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
+  systemRole: string;
+  status: string;
+  organizationId: string;
+  organizationName: string;
+  organizationRole: string;
 }
 
 interface AuthPageProps {
@@ -15,7 +20,9 @@ interface AuthPageProps {
 
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const invitationToken = new URLSearchParams(window.location.search).get('invite') || '';
+  const resetToken = new URLSearchParams(window.location.search).get('reset') || '';
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(resetToken ? 'reset' : invitationToken ? 'register' : 'login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,25 +30,75 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (mode === 'register' && password !== confirmPassword) {
+    setNotice('');
+    if ((mode === 'register' || mode === 'reset') && password !== confirmPassword) {
       setError('Your passwords do not match.');
       return;
     }
 
     setBusy(true);
     try {
+      if (mode === 'forgot') {
+        const response = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'The reset request could not be completed.');
+        setNotice(payload.message || 'If an active account exists for that email, a reset link will be sent shortly.');
+        return;
+      }
+
+      if (mode === 'reset') {
+        if (!resetToken) throw new Error('This password reset link is invalid. Request a new one.');
+        const response = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ token: resetToken, password })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Your password could not be updated.');
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        setPassword('');
+        setConfirmPassword('');
+        setMode('login');
+        setNotice(payload.message || 'Your password has been updated. Sign in with your new password.');
+        return;
+      }
+
       const response = await fetch(mode === 'login' ? '/api/auth/login' : '/api/auth/register', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ fullName, email, password })
+        body: JSON.stringify({ fullName, email, password, ...(mode === 'register' && invitationToken ? { inviteToken: invitationToken } : {}) })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Your request could not be completed.');
+      if (mode === 'login' && invitationToken) {
+        const accepted = await fetch('/api/org/invitations/accept', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ inviteToken: invitationToken })
+        });
+        const acceptedPayload = await accepted.json();
+        if (!accepted.ok) throw new Error(acceptedPayload.error || 'Unable to accept this invitation.');
+        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const sessionPayload = await sessionResponse.json();
+        if (sessionResponse.ok && sessionPayload.user) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          onAuthenticated(sessionPayload.user as AuthUser);
+          return;
+        }
+      }
+      if (invitationToken) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       onAuthenticated(payload.user as AuthUser);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Please try again.');
@@ -93,37 +150,39 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
       <section className="vx-auth-panel">
         <div className="vx-auth-panel-head">
           <span className="vx-auth-panel-kicker">VELTRIX / WORKSPACE ACCESS</span>
-          <div className="vx-auth-switch">
-            <motion.button whileHover={{y:-2}} whileTap={{scale:.97}} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError(''); }}>Sign in</motion.button>
-            <motion.button whileHover={{y:-2}} whileTap={{scale:.97}} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError(''); }}>Create account</motion.button>
-          </div>
+          {mode === 'login' || mode === 'register' ? <div className="vx-auth-switch">
+            <motion.button whileHover={{y:-2}} whileTap={{scale:.97}} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setError(''); setNotice(''); }}>Sign in</motion.button>
+            <motion.button whileHover={{y:-2}} whileTap={{scale:.97}} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError(''); setNotice(''); }}>Create account</motion.button>
+          </div> : null}
         </div>
 
         <motion.div key={mode} className="vx-auth-form-wrap" initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.32}}>
           <div className="vx-auth-form-heading">
-            <span className="vx-auth-panel-kicker">{mode === 'login' ? 'RETURN TO YOUR DESK' : 'CREATE YOUR ACCESS'}</span>
-            <h2>{mode === 'login' ? 'Welcome back.' : 'Start with VELTRIX.'}</h2>
-            <p>{mode === 'login' ? 'Enter your credentials to continue.' : 'Create an account to enter the preview workspace.'}</p>
+            <span className="vx-auth-panel-kicker">{mode === 'login' ? 'RETURN TO YOUR DESK' : mode === 'register' ? 'CREATE YOUR ACCESS' : mode === 'forgot' ? 'ACCOUNT RECOVERY' : 'SECURE PASSWORD UPDATE'}</span>
+            <h2>{mode === 'login' ? 'Welcome back.' : mode === 'register' ? 'Start with VELTRIX.' : mode === 'forgot' ? 'Reset your password.' : 'Choose a new password.'}</h2>
+            <p>{mode === 'login' ? 'Enter your credentials to continue.' : mode === 'register' ? 'Create an account to enter the workspace.' : mode === 'forgot' ? 'Enter your account email and we will send you a secure reset link.' : 'Create a new password to secure your account.'}</p>
           </div>
 
           <form className="vx-auth-form" onSubmit={submit}>
             {mode === 'register' ? (
               <label><span>FULL NAME</span><div className="vx-auth-input"><input value={fullName} onChange={event => setFullName(event.target.value)} autoComplete="name" placeholder="Your name" minLength={2} maxLength={100} required/><Activity size={15}/></div></label>
             ) : null}
-            <label><span>EMAIL ADDRESS</span><div className="vx-auth-input"><Mail size={15}/><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="you@company.com" maxLength={254} required/></div></label>
-            <label><span>PASSWORD</span><div className="vx-auth-input"><LockKeyhole size={15}/><input type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? 'Enter your password' : 'At least 10 characters'} minLength={mode === 'login' ? 1 : 10} maxLength={128} required/><button type="button" className="vx-auth-eye" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={15}/> : <Eye size={15}/>}</button></div></label>
-            {mode === 'register' ? (
+            {mode !== 'reset' ? <label><span>EMAIL ADDRESS</span><div className="vx-auth-input"><Mail size={15}/><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="you@company.com" maxLength={254} required/></div></label> : null}
+            {mode === 'login' || mode === 'register' || mode === 'reset' ? <label><span>PASSWORD</span><div className="vx-auth-input"><LockKeyhole size={15}/><input type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? 'Enter your password' : 'At least 10 characters'} minLength={mode === 'login' ? 1 : 10} maxLength={128} required/><button type="button" className="vx-auth-eye" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={15}/> : <Eye size={15}/>}</button></div></label> : null}
+            {mode === 'login' ? <div className="vx-auth-forgot-link"><button type="button" onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>Forgot password?</button></div> : null}
+            {mode === 'register' || mode === 'reset' ? (
               <label><span>CONFIRM PASSWORD</span><div className="vx-auth-input"><LockKeyhole size={15}/><input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="Re-enter your password" minLength={10} maxLength={128} required/></div></label>
             ) : null}
             {error ? <div className="vx-auth-error" role="alert">{error}</div> : null}
+            {notice ? <div className="vx-auth-notice" role="status">{notice}</div> : null}
             <motion.button className="vx-auth-submit" type="submit" disabled={busy} whileHover={{y:-3}} whileTap={{scale:.985}}>
-              {busy ? 'Please wait…' : mode === 'login' ? 'Continue to workspace' : 'Create account'}
+              {busy ? 'Please wait…' : mode === 'login' ? 'Continue to workspace' : mode === 'register' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Update password'}
               <ArrowUpRight size={15}/>
             </motion.button>
           </form>
 
           <div className="vx-auth-switch-copy">
-            {mode === 'login' ? <>New to VELTRIX? <button onClick={() => { setMode('register'); setError(''); }}>Create an account <ArrowRight size={13}/></button></> : <>Already have access? <button onClick={() => { setMode('login'); setError(''); }}>Sign in <ArrowRight size={13}/></button></>}
+            {mode === 'login' ? <>New to VELTRIX? <button onClick={() => { setMode('register'); setError(''); setNotice(''); }}>Create an account <ArrowRight size={13}/></button></> : mode === 'register' ? <>Already have access? <button onClick={() => { setMode('login'); setError(''); setNotice(''); }}>Sign in <ArrowRight size={13}/></button></> : <button onClick={() => { setMode('login'); setError(''); setNotice(''); }}><ArrowLeft size={13}/> Back to sign in</button>}
           </div>
         </motion.div>
 
