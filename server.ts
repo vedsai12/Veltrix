@@ -939,6 +939,10 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
     await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
     await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
     await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
+    // Remove legacy user-level cascade links after tenant ownership is recorded.
+    await sql`UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
+    await sql`UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
+    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
   }
   if (users.length === 1) {
     const member = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${users[0].id} ORDER BY created_at ASC LIMIT 1` as any[];
