@@ -1073,6 +1073,143 @@ export async function createApp() {
     }
   });
 
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!allowAuthAttempt(req, 'password-reset-request', 5, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many password-reset requests. Please try again in 15 minutes.' });
+    }
+
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter the email address associated with your account.' });
+    }
+
+    const resendApiKey = process.env.RESEND_API_KEY;
+    const sender = process.env.VELTRIX_EMAIL_FROM;
+    if (!resendApiKey || !sender) {
+      return res.status(503).json({ error: 'Password reset email is not configured yet. The administrator must add the email provider settings.' });
+    }
+    if (!allowAuthAttempt(req, 'password-reset-email:' + createHash('sha256').update(email).digest('hex'), 3, 60 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many requests for this email address. Please try again later.' });
+    }
+
+    try {
+      const db = await getDatabase();
+      await db`CREATE TABLE IF NOT EXISTS sf_password_reset_tokens (
+        id text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await db`CREATE INDEX IF NOT EXISTS sf_password_reset_user_idx ON sf_password_reset_tokens(user_id, created_at DESC)`;
+
+      const users = await db`SELECT id FROM sf_users WHERE email = ${email} AND status = 'active' LIMIT 1` as any[];
+      if (!users.length) {
+        return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+      }
+
+      const userId = String(users[0].id);
+      await db`DELETE FROM sf_password_reset_tokens WHERE user_id = ${userId}`;
+      const token = randomBytes(32).toString('base64url');
+      const tokenHash = hashSessionToken(token);
+      const expiresAt = new Date(Date.now() + 20 * 60 * 1000);
+      await db`
+        INSERT INTO sf_password_reset_tokens (id, user_id, token_hash, expires_at)
+        VALUES (${randomUUID()}, ${userId}, ${tokenHash}, ${expiresAt.toISOString()})
+      `;
+
+      const configuredBaseUrl = process.env.VELTRIX_APP_URL || 'https://veltrix-product.vercel.app';
+      const appUrl = new URL(configuredBaseUrl);
+      if (appUrl.protocol !== 'https:' && appUrl.hostname !== 'localhost') {
+        throw new Error('VELTRIX_APP_URL must use HTTPS.');
+      }
+      const resetUrl = new URL('/', appUrl.origin);
+      resetUrl.searchParams.set('reset', token);
+
+      const emailResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          from: sender,
+          to: [email],
+          subject: 'Reset your VELTRIX password',
+          html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#171717;line-height:1.6"><p style="font-size:12px;font-weight:700;letter-spacing:3px">VELTRIX</p><h1 style="font-size:26px">Reset your password</h1><p>We received a request to reset the password for your VELTRIX account.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#111;color:#fff;text-decoration:none;border-radius:8px">Choose a new password</a></p><p>This link expires in 20 minutes and can only be used once. If you did not request this change, you can ignore this email.</p></div>`,
+          text: `Reset your VELTRIX password: ${resetUrl.toString()}\\n\\nThis link expires in 20 minutes and can only be used once. If you did not request this change, ignore this email.`
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+
+      if (!emailResponse.ok) {
+        await db`DELETE FROM sf_password_reset_tokens WHERE token_hash = ${tokenHash}`;
+        console.error('VELTRIX password reset email provider returned an error:', { status: emailResponse.status });
+        return res.status(502).json({ error: 'The reset email could not be sent. Please try again later.' });
+      }
+
+      return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+    } catch (error: any) {
+      console.error('VELTRIX password reset request failed:', { message: error?.message, code: error?.code });
+      return res.status(error?.status || 500).json({ error: 'The password reset request could not be completed. Please try again later.' });
+    }
+  });
+
+  app.post('/api/auth/reset-password', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!allowAuthAttempt(req, 'password-reset-complete', 8, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many password-reset attempts. Please try again later.' });
+    }
+
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return res.status(400).json({ error: 'This password reset link is invalid or expired. Request a new one.' });
+    if (password.length < 10 || password.length > 128) return res.status(400).json({ error: 'Use a password between 10 and 128 characters.' });
+
+    try {
+      const db = await getDatabase();
+      await db`CREATE TABLE IF NOT EXISTS sf_password_reset_tokens (
+        id text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      const passwordHash = await createPasswordHash(password);
+      const rows = await db`
+        WITH consumed AS (
+          UPDATE sf_password_reset_tokens
+          SET used_at = now()
+          WHERE token_hash = ${hashSessionToken(token)}
+            AND used_at IS NULL
+            AND expires_at > now()
+          RETURNING user_id
+        )
+        UPDATE sf_users
+        SET password_hash = ${passwordHash}
+        WHERE id IN (SELECT user_id FROM consumed)
+          AND status = 'active'
+        RETURNING id
+      ` as any[];
+
+      if (!rows.length) {
+        return res.status(400).json({ error: 'This password reset link is invalid or expired. Request a new one.' });
+      }
+
+      const userId = String(rows[0].id);
+      await db`DELETE FROM sf_sessions WHERE user_id = ${userId}`;
+      await db`DELETE FROM sf_password_reset_tokens WHERE user_id = ${userId}`;
+      return res.json({ success: true, message: 'Your password has been updated. Sign in with your new password.' });
+    } catch (error: any) {
+      console.error('VELTRIX password reset completion failed:', { message: error?.message, code: error?.code });
+      return res.status(error?.status || 500).json({ error: 'Your password could not be updated. Please request a new reset link.' });
+    }
+  });
+
   app.get('/api/auth/session', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {

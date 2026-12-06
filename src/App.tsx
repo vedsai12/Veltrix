@@ -173,6 +173,10 @@ export default function App() {
     let active = true;
     const handleHashChange = async () => {
       const hash = window.location.hash;
+      if (new URLSearchParams(window.location.search).has('reset')) {
+        setViewMode('login');
+        return;
+      }
       if (hash === '#console') {
         setViewMode('loading');
         try {

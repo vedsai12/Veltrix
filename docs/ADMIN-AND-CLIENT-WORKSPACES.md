@@ -37,3 +37,16 @@ Super Admin identity is protected from the account edit, suspend, and delete con
 - Run a multi-account isolation test with at least two distinct client organizations and two users in one organization.
 - Verify database backups and restore procedures before enabling permanent account deletion for live customer data.
 - Add audit logging and production monitoring for administrative actions.
+
+
+## Password recovery
+
+- The sign-in screen includes **Forgot password?**.
+- Reset requests return a generic response whether or not an active account exists, to reduce account enumeration.
+- Reset tokens are stored as SHA-256 hashes, expire after 20 minutes, and can only be used once.
+- A successful password change invalidates all active sessions for that account.
+- Outbound email uses the Resend API. Configure these Vercel environment variables before enabling password recovery:
+  - `RESEND_API_KEY`: the server-side Resend API key.
+  - `VELTRIX_EMAIL_FROM`: a sender address on a domain verified in Resend, for example `VELTRIX <no-reply@your-verified-domain.com>`.
+  - `VELTRIX_APP_URL`: the canonical HTTPS app URL, for example `https://veltrix-product.vercel.app`.
+- Keep the Resend key server-only. Do not add it to client-side Vite variables or commit it to the repository.
