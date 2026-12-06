@@ -13,6 +13,25 @@ export interface AuthUser {
   organizationRole: string;
 }
 
+function getApiMessage(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const message = getApiMessage(item);
+      if (message) return message;
+    }
+    return undefined;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    for (const key of ['message', 'error', 'detail', 'description']) {
+      const message = getApiMessage(record[key]);
+      if (message) return message;
+    }
+  }
+  return undefined;
+}
+
 interface AuthPageProps {
   onAuthenticated: (user: AuthUser) => void;
   onBack: () => void;
@@ -50,9 +69,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ email })
         });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'The reset request could not be completed.');
-        setNotice(payload.message || 'If an active account exists for that email, a reset link will be sent shortly.');
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(getApiMessage(payload?.error) || getApiMessage(payload?.message) || 'The reset request could not be completed.');
+        setNotice(getApiMessage(payload?.message) || 'If an active account exists for that email, a reset link will be sent shortly.');
         return;
       }
 
@@ -64,13 +83,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ token: resetToken, password })
         });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'Your password could not be updated.');
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(getApiMessage(payload?.error) || getApiMessage(payload?.message) || 'Your password could not be updated.');
         window.history.replaceState(null, '', window.location.pathname + window.location.hash);
         setPassword('');
         setConfirmPassword('');
         setMode('login');
-        setNotice(payload.message || 'Your password has been updated. Sign in with your new password.');
+        setNotice(getApiMessage(payload?.message) || 'Your password has been updated. Sign in with your new password.');
         return;
       }
 
@@ -80,8 +99,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated, onBack }) =
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ fullName, email, password, ...(mode === 'register' && invitationToken ? { inviteToken: invitationToken } : {}) })
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Your request could not be completed.');
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(getApiMessage(payload?.error) || getApiMessage(payload?.message) || 'Your request could not be completed.');
       if (mode === 'login' && invitationToken) {
         const accepted = await fetch('/api/org/invitations/accept', {
           method: 'POST', credentials: 'same-origin',
