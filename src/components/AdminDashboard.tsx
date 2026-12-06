@@ -17,6 +17,25 @@ type Organization = { id: string; name: string; slug: string; createdAt: string;
 type TeamMember = { id: string; fullName: string; email: string; status: string; role: string; createdAt: string };
 type TeamInvitation = { id: string; email: string; role: string; expiresAt: string; createdAt: string };
 
+function getApiErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const message = getApiErrorMessage(item);
+      if (message) return message;
+    }
+    return undefined;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    for (const key of ['message', 'error', 'detail', 'description']) {
+      const message = getApiErrorMessage(record[key]);
+      if (message) return message;
+    }
+  }
+  return undefined;
+}
+
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     credentials: 'same-origin',
@@ -28,7 +47,12 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    const message = getApiErrorMessage(payload?.error)
+      || getApiErrorMessage(payload?.message)
+      || `Request failed (${response.status}).`;
+    throw new Error(message);
+  }
   return payload as T;
 }
 
