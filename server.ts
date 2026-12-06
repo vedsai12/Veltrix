@@ -882,7 +882,7 @@ async function getUserAccessById(db: DatabaseQuery, userId: string) {
     JOIN sf_org_members m ON m.user_id = u.id AND m.status = 'active'
     JOIN sf_organizations o ON o.id = m.organization_id
     WHERE u.id = ${userId} AND u.status = 'active'
-    ORDER BY m.created_at ASC
+    ORDER BY m.created_at DESC
     LIMIT 1
   ` as any[];
   const row = rows[0];
@@ -1397,8 +1397,6 @@ export async function createApp() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     try {
       const db = await getDatabase();
-      const existing = await db`SELECT id FROM sf_users WHERE email = ${email} LIMIT 1` as any[];
-      if (existing.length) return res.status(409).json({ error: 'This email already has an account. Ask them to sign in, then invite them again from the member page.' });
       const rawToken = randomBytes(32).toString('base64url');
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       await db`
@@ -1446,7 +1444,7 @@ export async function createApp() {
     try {
       const db = await getDatabase();
       const target = await db`SELECT id, role FROM sf_org_members WHERE organization_id = ${req.veltrixUser.organizationId} AND user_id = ${targetUserId} LIMIT 1` as any[];
-      if (!target.length || target[0].role === 'owner') return res.status(404).json({ error: 'Member not found or protected workspace owner.' });
+      if (!target.length || target[0].role === 'owner' || (target[0].role === 'admin' && req.veltrixUser.organizationRole !== 'owner')) return res.status(404).json({ error: 'Member not found or protected workspace administrator.' });
       await db`DELETE FROM sf_org_members WHERE organization_id = ${req.veltrixUser.organizationId} AND user_id = ${targetUserId}`;
       res.json({ success: true, id: targetUserId });
     } catch {
