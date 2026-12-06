@@ -909,16 +909,20 @@ async function getRequestUser(req: any) {
 }
 
 async function createPersonalOrganization(db: DatabaseQuery, userId: string, fullName: string): Promise<string> {
-  const organizationId = randomUUID();
+  // A deterministic id makes first-workspace creation safe if two cold-start
+  // requests initialize the same account at the same time.
+  const organizationId = `personal-${userId}`;
   const organizationName = `${fullName.trim().slice(0, 72) || 'My'} Workspace`;
-  const slug = `workspace-${organizationId.replaceAll('-', '').slice(0, 16)}`;
+  const slug = `workspace-${createHash('sha256').update(userId).digest('hex').slice(0, 16)}`;
   await db`
     INSERT INTO sf_organizations (id, name, slug, created_by)
     VALUES (${organizationId}, ${organizationName}, ${slug}, ${userId})
+    ON CONFLICT (id) DO NOTHING
   `;
   await db`
     INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
     VALUES (${randomUUID()}, ${organizationId}, ${userId}, 'owner', 'active')
+    ON CONFLICT (organization_id, user_id) DO NOTHING
   `;
   return organizationId;
 }
@@ -926,7 +930,14 @@ async function createPersonalOrganization(db: DatabaseQuery, userId: string, ful
 // Give every existing account a private organization, then migrate its records.
 // Unowned legacy records are assigned only when exactly one account exists.
 async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
-  if (legacyOwnershipMigrationComplete) return;
+  const configuredAdminEmail = String(process.env.VELTRIX_SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  if (legacyOwnershipMigrationComplete) {
+    if (configuredAdminEmail) {
+      await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND email <> ${configuredAdminEmail}`;
+      await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE email = ${configuredAdminEmail}`;
+    }
+    return;
+  }
   const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
   for (const user of users) {
     const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
@@ -946,7 +957,6 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
   } else if (users.length > 1) {
     console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
   }
-  const configuredAdminEmail = String(process.env.VELTRIX_SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
   if (configuredAdminEmail) {
     await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND email <> ${configuredAdminEmail}`;
     await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE email = ${configuredAdminEmail}`;
