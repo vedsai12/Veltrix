@@ -594,10 +594,10 @@ async function getDatabase(): Promise<DatabaseQuery> {
       )`;
       await sql`CREATE INDEX IF NOT EXISTS sf_sessions_expiry_idx ON sf_sessions(expires_at)`;
 
-      // Add account ownership to all persistent workspace records.
-      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
-      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
-      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      // Retain previous account owner columns to safely migrate existing records.
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
@@ -929,19 +929,19 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
   if (legacyOwnershipMigrationComplete) return;
   const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
   for (const user of users) {
-    const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.organizationId} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
+    const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
     const organizationId = existing[0]?.organization_id || await createPersonalOrganization(sql, String(user.id), String(user.full_name || 'My'));
-    await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE organization_id = ${user.organizationId} AND organization_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE organization_id = ${user.organizationId} AND organization_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE organization_id = ${user.organizationId} AND organization_id IS NULL`;
+    await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
+    await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
+    await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
   }
   if (users.length === 1) {
     const member = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${users[0].id} ORDER BY created_at ASC LIMIT 1` as any[];
     const organizationId = member[0]?.organization_id;
     if (organizationId) {
-      await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE organization_id IS NULL`;
-      await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE organization_id IS NULL`;
-      await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE organization_id IS NULL`;
+      await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
+      await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
+      await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
     }
   } else if (users.length > 1) {
     console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
