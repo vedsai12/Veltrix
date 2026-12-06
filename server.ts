@@ -931,7 +931,7 @@ async function createPersonalOrganization(db: DatabaseQuery, userId: string, ful
 // Unowned legacy records are assigned only when exactly one account exists.
 async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
   if (legacyOwnershipMigrationComplete) return;
-  const configuredAdminEmail = String(process.env.VELTRIX_SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const configuredAdminUserId = String(process.env.VELTRIX_SUPER_ADMIN_USER_ID || '').trim().slice(0, 80);
   const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
   for (const user of users) {
     const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
@@ -951,9 +951,9 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
   } else if (users.length > 1) {
     console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
   }
-  if (configuredAdminEmail) {
-    await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND email <> ${configuredAdminEmail}`;
-    await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE email = ${configuredAdminEmail}`;
+  if (configuredAdminUserId) {
+    await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND id <> ${configuredAdminUserId}`;
+    await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE id = ${configuredAdminUserId}`;
   }
   legacyOwnershipMigrationComplete = true;
 }
