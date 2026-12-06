@@ -598,6 +598,11 @@ async function getDatabase(): Promise<DatabaseQuery> {
       await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      // Legacy owner ids remain readable by the currently deployed production version.
+      // Drop their cascade FKs: organization_id now owns shared-data deletion.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_research_reports DROP CONSTRAINT IF EXISTS sf_research_reports_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitor_snapshots DROP CONSTRAINT IF EXISTS sf_competitor_snapshots_owner_user_id_fkey`;
       await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
@@ -939,10 +944,10 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
     await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
     await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
     await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    // Remove legacy user-level cascade links after tenant ownership is recorded.
-    await sql`UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
-    await sql`UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
-    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = ${user.id} AND organization_id = ${organizationId}`;
+    // Restore the legacy owner columns for compatibility with the current production deployment.
+    await sql`UPDATE sf_competitors SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
+    await sql`UPDATE sf_research_reports SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
+    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
   }
   if (users.length === 1) {
     const member = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${users[0].id} ORDER BY created_at ASC LIMIT 1` as any[];
@@ -951,6 +956,9 @@ async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<
       await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
       await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
       await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
+      await sql`UPDATE sf_competitors SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
+      await sql`UPDATE sf_research_reports SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
+      await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
     }
   } else if (users.length > 1) {
     console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
@@ -1338,6 +1346,11 @@ export async function createApp() {
           if (nextOwner[0]) await db`UPDATE sf_org_members SET role = 'owner' WHERE id = ${nextOwner[0].id}`;
         }
       }
+      // Legacy owner ids are non-cascading compatibility metadata. Clear them
+      // for a removed member while preserving records owned by the workspace.
+      await db`UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
+      await db`UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
+      await db`UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
       await db`DELETE FROM sf_users WHERE id = ${id}`;
       res.json({ success: true, id });
     } catch (error: any) {
