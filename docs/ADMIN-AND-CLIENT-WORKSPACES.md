@@ -1,0 +1,39 @@
+# Veltrix Administration and Client Workspaces
+
+## Super Admin bootstrap
+
+1. Create and sign in to the Veltrix account that will own the platform.
+2. In Vercel, open the **veltrix** project and go to **Settings → Environment Variables**.
+3. Add `VELTRIX_SUPER_ADMIN_EMAIL` with the exact email address of that existing account.
+4. Select **Production** as the environment (add Preview separately only when intentionally testing against a separate Preview database).
+5. Redeploy the reviewed production build. On database initialization, the matching existing account is promoted to `super_admin`.
+6. Sign out and sign back in. The **Admin** navigation item should appear.
+
+Do not set this variable to an email address whose account you do not control. The current authentication system uses email + password accounts; email ownership verification has not yet been integrated.
+
+## Client workspaces
+
+- Each self-registered account receives a private organization workspace.
+- Saved competitor profiles, research reports, and competitor snapshots are scoped by organization.
+- A workspace owner or admin can open **Team management** and create a single-use invitation link for an email address.
+- Invitation links expire after seven days and are bound to the invited email address.
+- Send the generated link to that person yourself. The current build generates invitation links but does not send email because no outbound email provider is configured.
+- A new user can create an account from the invite link. An existing user can sign in from that link to join the invited organization.
+
+## Super Admin controls
+
+- View account and workspace totals.
+- Search user accounts and client workspaces.
+- Edit non-admin account names and email addresses.
+- Suspend and restore non-admin accounts. Suspension deletes their active sessions.
+- Delete non-admin accounts. If the account is the last workspace member, the workspace and its tenant-owned data are deleted. If other members remain, the workspace is retained and ownership is transferred when necessary.
+- Rename client workspaces.
+
+Super Admin identity is protected from the account edit, suspend, and delete controls.
+
+## Before onboarding paying customers
+
+- Configure and verify an email delivery provider for account verification and invitation delivery.
+- Run a multi-account isolation test with at least two distinct client organizations and two users in one organization.
+- Verify database backups and restore procedures before enabling permanent account deletion for live customer data.
+- Add audit logging and production monitoring for administrative actions.
