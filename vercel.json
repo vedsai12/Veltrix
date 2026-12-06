@@ -23,6 +23,12 @@
     },
     "api/auth/logout.ts": {
       "maxDuration": 30
+    },
+    "api/auth/forgot-password.ts": {
+      "maxDuration": 30
+    },
+    "api/auth/reset-password.ts": {
+      "maxDuration": 30
     }
   }
 }
