@@ -1085,8 +1085,8 @@ export async function createApp() {
     }
 
     const resendApiKey = process.env.RESEND_API_KEY;
-    const sender = process.env.VELTRIX_EMAIL_FROM;
-    if (!resendApiKey || !sender) {
+    const sender = process.env.VELTRIX_EMAIL_FROM || 'VELTRIX <onboarding@resend.dev>';
+    if (!resendApiKey) {
       return res.status(503).json({ error: 'Password reset email is not configured yet. The administrator must add the email provider settings.' });
     }
     if (!allowAuthAttempt(req, 'password-reset-email:' + createHash('sha256').update(email).digest('hex'), 3, 60 * 60 * 1000)) {

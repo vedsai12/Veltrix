@@ -45,8 +45,8 @@ Super Admin identity is protected from the account edit, suspend, and delete con
 - Reset requests return a generic response whether or not an active account exists, to reduce account enumeration.
 - Reset tokens are stored as SHA-256 hashes, expire after 20 minutes, and can only be used once.
 - A successful password change invalidates all active sessions for that account.
-- Outbound email uses the Resend API. Configure these Vercel environment variables before enabling password recovery:
-  - `RESEND_API_KEY`: the server-side Resend API key.
-  - `VELTRIX_EMAIL_FROM`: a sender address on a domain verified in Resend, for example `VELTRIX <no-reply@your-verified-domain.com>`.
-  - `VELTRIX_APP_URL`: the canonical HTTPS app URL, for example `https://veltrix-product.vercel.app`.
+- Outbound email uses the Resend API. Configure `RESEND_API_KEY` as a server-side Vercel environment variable.
+- For an initial personal test without a custom domain, the sender defaults to `VELTRIX <onboarding@resend.dev>`. Resend allows this test sender to deliver only to the email address registered with the Resend account. Create the Resend account with the same permanent email address used by the Veltrix account you want to recover.
+- To send password-reset email to other Veltrix users later, verify a domain in Resend and set `VELTRIX_EMAIL_FROM` to an address on that domain, such as `VELTRIX <no-reply@your-verified-domain.com>`.
+- `VELTRIX_APP_URL` is optional; it defaults to `https://veltrix-product.vercel.app`. Override it only when the canonical app URL changes.
 - Keep the Resend key server-only. Do not add it to client-side Vite variables or commit it to the repository.
