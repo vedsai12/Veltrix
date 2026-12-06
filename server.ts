@@ -930,14 +930,8 @@ async function createPersonalOrganization(db: DatabaseQuery, userId: string, ful
 // Give every existing account a private organization, then migrate its records.
 // Unowned legacy records are assigned only when exactly one account exists.
 async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
+  if (legacyOwnershipMigrationComplete) return;
   const configuredAdminEmail = String(process.env.VELTRIX_SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
-  if (legacyOwnershipMigrationComplete) {
-    if (configuredAdminEmail) {
-      await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND email <> ${configuredAdminEmail}`;
-      await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE email = ${configuredAdminEmail}`;
-    }
-    return;
-  }
   const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
   for (const user of users) {
     const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
