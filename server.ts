@@ -1290,11 +1290,13 @@ export async function createApp() {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : null;
     if (fullName !== null && fullName.length < 2) return res.status(400).json({ error: 'Name must contain at least two characters.' });
     if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot edit your own Super Admin account from this screen.' });
     try {
       const db = await getDatabase();
       const rows = await db`
         UPDATE sf_users SET full_name = COALESCE(${fullName}, full_name), email = COALESCE(${email}, email)
-        WHERE id = ${id} RETURNING id, email, full_name, system_role, status
+        WHERE id = ${id} AND system_role <> 'super_admin'
+        RETURNING id, email, full_name, system_role, status
       ` as any[];
       if (!rows.length) return res.status(404).json({ error: 'User not found.' });
       res.json({ success: true, user: rows[0] });
