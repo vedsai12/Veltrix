@@ -23,7 +23,7 @@ button,input,select,textarea { font:inherit; } button,a { -webkit-tap-highlight-
 .sf-research-card { border:1px solid rgba(148,163,184,.17); border-radius:21px; padding:25px; background:linear-gradient(145deg,rgba(17,27,43,.88),rgba(8,13,22,.96)); box-shadow:0 25px 80px rgba(0,0,0,.25); }.sf-input { width:100%; min-height:46px; border:1px solid rgba(148,163,184,.18); border-radius:11px; padding:0 14px; background:rgba(0,0,0,.28); color:#f8fafc; outline:none; font-size:12px; transition:border-color .2s,box-shadow .2s; }.sf-input:focus { border-color:rgba(105,162,255,.7); box-shadow:0 0 0 3px rgba(53,124,255,.1); }.sf-progress { height:4px; overflow:hidden; border-radius:20px; background:rgba(255,255,255,.07); }.sf-progress span { display:block; width:34%; height:100%; border-radius:20px; background:linear-gradient(90deg,#3478ef,#9a8cff); animation:sfScan 1.6s ease-in-out infinite; }.sf-section { background:linear-gradient(180deg,#070b12,#080e19); }.sf-cta { border:1px solid rgba(105,162,255,.18); background:radial-gradient(ellipse at 50% 0%,rgba(53,124,255,.16),transparent 70%),linear-gradient(145deg,#111c30,#0b1220); box-shadow:0 28px 90px rgba(0,0,0,.3); }
 
 /* Workspace shell */
-.workspace-shell { min-height:100vh; display:flex; position:relative; isolation:isolate; background:#070b12; color:#edf4ff; overflow:hidden; font-family:var(--font-sans); }.workspace-ambient { position:fixed; z-index:-1; pointer-events:none; width:620px; height:620px; border-radius:50%; filter:blur(130px); opacity:.12; }.workspace-ambient-one { top:-430px; left:18%; background:#2868d4; }.workspace-ambient-two { right:-420px; bottom:-420px; background:#5845c6; }
+.workspace-shell { min-height:100vh; display:block; position:relative; isolation:isolate; background:#070b12; color:#edf4ff; overflow:visible; font-family:var(--font-sans); }.workspace-ambient { position:fixed; z-index:-1; pointer-events:none; width:620px; height:620px; border-radius:50%; filter:blur(130px); opacity:.12; }.workspace-ambient-one { top:-430px; left:18%; background:#2868d4; }.workspace-ambient-two { right:-420px; bottom:-420px; background:#5845c6; }
 .workspace-sidebar { width:258px; flex:0 0 258px; min-height:100vh; height:100vh; position:sticky; top:0; display:flex; flex-direction:column; padding:22px 15px 16px; border-right:1px solid rgba(145,168,204,.12); background:rgba(8,13,22,.9); backdrop-filter:blur(24px); z-index:40; }.sidebar-brand { display:flex; align-items:center; gap:11px; padding:3px 8px 22px; }.brand-glyph { width:36px; height:36px; display:grid; place-items:center; color:#c5dcff; border:1px solid rgba(111,169,255,.28); border-radius:11px; background:linear-gradient(145deg,rgba(57,126,245,.25),rgba(111,87,225,.12)); box-shadow:0 0 26px rgba(45,113,230,.12); }.brand-name { font-family:var(--font-display); font-size:16px; letter-spacing:-.055em; font-weight:700; color:#f4f8ff; }.brand-name span { color:#87b7ff; margin-left:3px; }.brand-caption { margin-top:3px; font-family:var(--font-mono); font-size:8px; letter-spacing:.16em; color:#65748b; }.sidebar-close { display:none !important; margin-left:auto; }
 .sidebar-workspace-switch { display:flex; align-items:center; gap:10px; padding:10px; margin:0 2px 22px; border:1px solid rgba(145,168,204,.13); border-radius:12px; background:rgba(255,255,255,.025); color:#7788a2; }.workspace-switch-avatar { width:27px; height:27px; display:grid; place-items:center; border-radius:8px; color:#c9dcff; background:linear-gradient(145deg,#2c5eb2,#4f438e); font-weight:700; font-size:11px; }.sidebar-workspace-switch strong,.sidebar-profile strong { display:block; color:#dce7f8; font-size:11px; font-weight:600; }.sidebar-workspace-switch span,.sidebar-profile span { display:block; margin-top:3px; color:#65748b; font-size:9px; }.sidebar-nav { flex:1; overflow:auto; }.sidebar-group { margin-bottom:20px; }.sidebar-group-label { padding:0 11px 8px; color:#596982; font-family:var(--font-mono); font-size:8px; font-weight:500; letter-spacing:.16em; }.sidebar-link { position:relative; width:100%; min-height:40px; display:flex; align-items:center; gap:11px; padding:0 12px; margin:2px 0; text-align:left; border:1px solid transparent; border-radius:10px; color:#7f8da3; font-size:11px; font-weight:500; background:transparent; transition:background .18s,color .18s,border .18s; }.sidebar-link:hover { color:#dce9fc; background:rgba(255,255,255,.035); }.sidebar-link-active { color:#eaf2ff; border-color:rgba(111,169,255,.14); background:linear-gradient(90deg,rgba(58,124,236,.16),rgba(58,124,236,.035)); }.sidebar-link-active>svg { color:#91baff; }.sidebar-active-indicator { position:absolute; left:-1px; top:8px; bottom:8px; width:2px; border-radius:3px; background:#7db1ff; box-shadow:0 0 12px rgba(90,153,255,.8); }.sidebar-count { margin-left:auto; padding:2px 6px; border-radius:6px; color:#91baff; background:rgba(59,130,246,.12); font-family:var(--font-mono); font-size:9px; }.sidebar-bottom { padding-top:12px; }.sidebar-data-card { padding:12px; border:1px solid rgba(145,168,204,.12); border-radius:12px; background:rgba(255,255,255,.02); }.sidebar-data-heading { display:flex; align-items:center; gap:7px; margin-bottom:10px; color:#77869f; font-family:var(--font-mono); font-size:8px; letter-spacing:.14em; }.sidebar-data-row { display:flex; justify-content:space-between; gap:8px; margin-top:7px; color:#62738b; font-size:9px; }.sidebar-data-row b { color:#a4b5cc; font-weight:500; }.sidebar-profile { display:flex; align-items:center; gap:9px; margin-top:12px; padding:12px 3px 0; border-top:1px solid rgba(145,168,204,.1); }.profile-avatar { width:30px; height:30px; display:grid; place-items:center; border:1px solid rgba(145,168,204,.14); border-radius:9px; background:linear-gradient(145deg,#213d69,#392f64); color:#c8dcff; font-size:9px; font-weight:700; }.profile-exit { width:29px !important; height:29px !important; }
 .workspace-main { flex:1; min-width:0; height:100vh; display:flex; flex-direction:column; position:relative; }.workspace-topbar { height:72px; min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:20px; padding:0 30px; border-bottom:1px solid rgba(145,168,204,.11); background:rgba(8,13,22,.68); backdrop-filter:blur(20px); }.topbar-left,.topbar-actions { display:flex; align-items:center; gap:14px; min-width:0; }.topbar-breadcrumb { display:flex; align-items:center; gap:8px; color:#5f7088; font-size:10px; }.topbar-breadcrumb strong { color:#dce8fb; font-weight:600; }.topbar-subtitle { margin-top:5px; color:#53627a; font-size:9px; }.topbar-actions { gap:10px; }.icon-button { width:34px; height:34px; display:inline-grid; place-items:center; border:1px solid rgba(145,168,204,.15); border-radius:9px; color:#91a2bb; background:rgba(255,255,255,.025); transition:all .18s; }.icon-button:hover { color:#eaf2ff; border-color:rgba(125,177,255,.3); background:rgba(63,123,223,.08); }.mobile-menu-button { display:none; }.command-trigger { width:220px; height:34px; display:flex; align-items:center; gap:9px; padding:0 9px; border:1px solid rgba(145,168,204,.14); border-radius:9px; background:rgba(255,255,255,.025); color:#6f8098; text-align:left; font-size:10px; }.command-trigger kbd { display:flex; align-items:center; gap:3px; margin-left:auto; padding:2px 5px; border:1px solid rgba(145,168,204,.13); border-radius:5px; color:#71839e; font-family:var(--font-mono); font-size:9px; }.connection-pill,.preview-pill { display:inline-flex; align-items:center; gap:7px; padding:7px 9px; border:1px solid rgba(145,168,204,.14); border-radius:99px; color:#8294ae; background:rgba(255,255,255,.025); font-family:var(--font-mono); font-size:8px; white-space:nowrap; }.connection-dot { width:6px; height:6px; border-radius:50%; background:#46c9a3; box-shadow:0 0 9px rgba(70,201,163,.45); }.connection-warn .connection-dot { background:#f1b969; box-shadow:0 0 8px rgba(241,185,105,.3); }.preview-pill { color:#aabce0; border-color:rgba(115,160,255,.18); background:rgba(52,111,220,.07); }.topbar-avatar { width:30px; height:30px; display:grid; place-items:center; border:1px solid rgba(145,168,204,.18); border-radius:50%; background:linear-gradient(145deg,#315b9a,#4e4385); color:white; font-size:9px; font-weight:700; }
@@ -42,7 +42,6 @@ button,input,select,textarea { font:inherit; } button,a { -webkit-tap-highlight-
 @media (max-width:980px) { .workspace-sidebar { width:220px; flex-basis:220px; }.topbar-actions .preview-pill { display:none; }.command-trigger { width:170px; }.metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.dashboard-grid-main,.dashboard-grid { grid-template-columns:1fr; }.competitor-layout,.battlecard-layout,.settings-grid { grid-template-columns:1fr; } }
 @media (max-width:720px) { .workspace-sidebar { position:fixed; left:0; top:0; bottom:0; height:100dvh; width:270px; max-width:86vw; transform:translateX(-105%); transition:transform .24s ease; box-shadow:none; }.workspace-sidebar.sidebar-open { transform:translateX(0); box-shadow:25px 0 80px rgba(0,0,0,.5); }.sidebar-close { display:inline-grid !important; }.workspace-scrim { display:block; position:fixed; inset:0; z-index:35; border:0; background:rgba(0,0,0,.58); }.workspace-main { width:100%; height:100dvh; }.workspace-topbar { height:62px; min-height:62px; padding:0 13px; gap:8px; }.mobile-menu-button { display:inline-grid; flex:0 0 auto; }.topbar-title { min-width:0; }.topbar-breadcrumb { font-size:9px; }.topbar-subtitle { display:none; }.topbar-actions { gap:6px; }.command-trigger { width:36px; height:34px; justify-content:center; padding:0; }.command-trigger span,.command-trigger kbd { display:none; }.connection-pill { font-size:0; padding:7px; }.connection-pill .connection-dot { width:7px; height:7px; }.topbar-avatar { display:none; }.workspace-content { padding:19px 12px 12px; }.page-heading { align-items:flex-start; flex-direction:column; gap:12px; }.page-heading h1 { font-size:26px; }.page-heading p { font-size:10px; }.metric-grid,.metric-grid-three { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }.metric-card { padding:12px; }.metric-value { font-size:21px; }.surface-panel { padding:14px; border-radius:12px; }.quick-actions { grid-template-columns:1fr; }.signals-toolbar { align-items:stretch; flex-wrap:wrap; }.signals-toolbar .search-field { flex-basis:100%; }.filter-field,.sort-select { flex:1; }.signal-summary { gap:8px; flex-wrap:wrap; }.signal-main { min-width:calc(100% - 50px); }.signal-kpi,.signal-value { min-width:55px; margin-left:40px; text-align:left; }.signal-summary .signal-chevron { margin-left:auto; }.signal-expanded { padding-left:4px; }.signal-detail-grid { grid-template-columns:1fr; gap:8px; }.objection-card { grid-template-columns:1fr; }.objection-answer { padding:10px 0 0; border-left:0; border-top:1px solid rgba(145,168,204,.13); }.profile-metrics { gap:5px; }.profile-metrics strong { font-size:13px; }.profile-metrics span { font-size:7px; }.integration-row { align-items:flex-start; }.integration-status { margin-left:auto; }.workspace-footer { font-size:7px; }.workspace-footer span:last-child { text-align:right; }.result-topline { align-items:flex-start; flex-direction:column; }.page-heading-action { align-self:flex-start; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
-
 
 /* =========================================================
    VELTRIX — Lavender + White visual system
@@ -1957,7 +1956,7 @@ body { color-scheme:light !important; background:var(--vx-paper) !important; col
 .workspace-shell {
   position:relative;
   isolation:isolate;
-  overflow:hidden !important;
+  overflow:visible !important;
   background:#eeeeea !important;
 }
 .vx-workspace-ambient {
@@ -2372,3 +2371,2496 @@ body { color-scheme:light !important; background:var(--vx-paper) !important; col
 @keyframes vxPillarDrift{0%{transform:rotate(-22deg) scaleX(.7) translate3d(-2%,0,0)}100%{transform:rotate(-12deg) scaleX(.78) translate3d(3%,4%,0)}}
 @media(max-width:760px){.vx-pillar-drawer{width:100%;border-left:0}.vx-pillar-top{padding:20px 22px}.vx-pillar-index{padding:24px 24px 0}.vx-pillar-content{padding:38px 24px 30px}.vx-pillar-content h2{font-size:49px!important}.vx-pillar-lead{font-size:17px!important}.vx-pillar-bottom{align-items:flex-start;flex-direction:column}.vx-pillar-orbit{width:340px;margin-left:-170px}.vx-pillar-orbit-b{width:270px;margin-left:-135px}}
 @media(prefers-reduced-motion:reduce){.vx-pillar-atmosphere:before,.vx-pillar-atmosphere:after{animation:none}.vx-pillar-bottom button{transition:none}}
+
+/* Authenticated Veltrix workspace: isolated from the marketing and auth surfaces. */
+.workspace-shell {
+  --vx-bg: #0b1018;
+  --vx-panel: #111a25;
+  --vx-panel-raised: #152130;
+  --vx-border: rgba(159, 180, 207, .13);
+  --vx-ink: #eef3f8;
+  --vx-muted: #9aa9bb;
+  --vx-soft: #738399;
+  --vx-accent: #84b8a4;
+  min-height: 100dvh !important;
+  display: block !important;
+  overflow: clip !important;
+  color: var(--vx-ink) !important;
+  background: radial-gradient(ellipse 62% 46% at 82% -8%, rgba(71, 121, 104, .13), transparent 72%), var(--vx-bg) !important;
+  font-family: var(--font-sans) !important;
+}
+.vx-workspace-ambient { position: fixed; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(ellipse 46% 40% at 0% 100%, rgba(47, 91, 81, .1), transparent 75%); }
+.vx-workspace-nav {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 26px;
+  min-height: 70px; padding: 0 clamp(18px, 3vw, 48px); border-bottom: 1px solid var(--vx-border);
+  background: rgba(11, 16, 24, .9); backdrop-filter: blur(22px);
+}
+.vx-brand { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; color: #eef3f8; text-decoration: none; font-size: 13px; font-weight: 750; letter-spacing: .14em; }
+.vx-brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(132,184,164,.32); border-radius: 11px; color: #a8d2c1; background: linear-gradient(145deg,rgba(87,139,119,.22),rgba(87,139,119,.06)); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 6px 22px rgba(57,111,91,.12); }
+.vx-brand-mark svg { width: 22px; height: 22px; }
+.vx-brand small { margin-left: 2px; padding-left: 10px; border-left: 1px solid var(--vx-border); color: #8090a2; font: 500 9px var(--font-mono); letter-spacing: .13em; }
+.vx-workspace-tabs { display: flex; align-self: stretch; align-items: stretch; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.vx-workspace-tabs::-webkit-scrollbar { display: none; }
+.vx-workspace-tabs button { position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 0 12px; border: 0; color: #8998aa; background: transparent; font-size: 12px; font-weight: 550; transition: color .18s, background .18s; }
+.vx-workspace-tabs button:hover { color: #dce6e1; background: rgba(255,255,255,.025); }
+.vx-workspace-tabs button.active { color: #c1e2d3; }
+.vx-workspace-tabs button svg { width: 16px; height: 16px; }
+.vx-tab-indicator { position: absolute; right: 12px; bottom: -1px; left: 12px; height: 2px; border-radius: 2px 2px 0 0; background: #91c4ae; box-shadow: 0 0 12px rgba(112,183,151,.3); }
+.vx-workspace-user { display: flex; align-items: center; gap: 10px; margin-left: auto; color: #c3cdd7; font-size: 12px; white-space: nowrap; }
+.vx-user-avatar { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(132,184,164,.28); border-radius: 10px; color: #c9e5d8; background: #1b302b; font-size: 10px; font-weight: 700; }
+.vx-signout { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--vx-border); border-radius: 9px; color: #91a0b1; background: transparent; transition: .18s; }
+.vx-signout:hover { color: #f0c0b9; border-color: rgba(227,143,128,.28); background: rgba(227,143,128,.07); }
+.workspace-main { width: min(100%, 1680px); height: calc(100dvh - 70px) !important; min-height: 0; margin: 0 auto; background: transparent !important; }
+.workspace-topbar { position: sticky; top: 0; z-index: 15; height: 72px; min-height: 72px; padding: 0 clamp(18px, 3vw, 48px); border: 0; border-bottom: 1px solid var(--vx-border); background: rgba(11,16,24,.76) !important; box-shadow: none !important; backdrop-filter: blur(18px); }
+.topbar-breadcrumb { gap: 10px; color: #7f8fa2 !important; font-size: 11px; }
+.topbar-breadcrumb span:first-child { color: #8bac9c; font: 600 9px var(--font-mono); letter-spacing: .1em; }
+.topbar-breadcrumb strong { color: #e4ece8 !important; font-size: 13px; font-weight: 600; }
+.topbar-subtitle { color: #8291a2 !important; font-size: 11px; }
+.topbar-actions { gap: 9px; }
+.command-trigger,.icon-button,.connection-pill,.preview-pill { color: #a0adbb !important; border-color: var(--vx-border) !important; background: rgba(255,255,255,.035) !important; }
+.command-trigger { width: 228px; height: 36px; font-size: 11px; }
+.command-trigger:hover,.icon-button:hover { color: #e2eee8 !important; border-color: rgba(132,184,164,.36) !important; background: rgba(132,184,164,.08) !important; }
+.connection-pill,.preview-pill { padding: 7px 10px; font: 500 9px var(--font-mono); }
+.preview-pill { color: #bbd8cb !important; border-color: rgba(132,184,164,.22) !important; background: rgba(132,184,164,.07) !important; }
+.workspace-content { height: calc(100% - 72px); overflow: auto; padding: 24px clamp(18px, 3vw, 48px) 12px; background: transparent !important; }
+.workspace-content > div > #dashboard-view-root,
+.workspace-content > div > #competitors-view-root,
+.workspace-content > div > #signals-view-root,
+.workspace-content > div > #battlecards-view-root,
+.workspace-content > div > #live-feed-view-root,
+.workspace-content > div > #settings-view-root { width: 100%; max-width: 1500px; height: auto !important; min-height: 0; margin: 0 auto; padding: 8px 0 32px !important; overflow: visible !important; color: var(--vx-ink); }
+.workspace-shell [class*="bg-zinc-950"], .workspace-shell [class*="bg-[#0"], .workspace-shell [class*="bg-zinc-900"], .workspace-shell [class*="bg-black"] { background-color: #111a25 !important; }
+.workspace-shell [class*="border-zinc-9"], .workspace-shell [class*="border-zinc-8"], .workspace-shell [class*="border-zinc-7"] { border-color: var(--vx-border) !important; }
+.workspace-shell .text-white,.workspace-shell .text-zinc-100,.workspace-shell .text-zinc-200 { color: #edf3f0 !important; }
+.workspace-shell .text-zinc-300,.workspace-shell .text-zinc-350,.workspace-shell .text-zinc-400 { color: #b0bdc7 !important; }
+.workspace-shell .text-zinc-450,.workspace-shell .text-zinc-500,.workspace-shell .text-zinc-550,.workspace-shell .text-zinc-600,.workspace-shell .text-zinc-650 { color: #8595a5 !important; }
+.workspace-shell [class*="text-[10px]"],.workspace-shell [class*="text-[11px]"],.workspace-shell .text-xs { font-size: 12px !important; }
+.workspace-shell [class*="text-[9px]"],.workspace-shell [class*="text-[9.5px]"] { font-size: 11px !important; }
+.workspace-shell #dashboard-view-root > .border-b h2 { color: #edf3f0; font-size: clamp(24px, 2.5vw, 32px); line-height: 1.2; letter-spacing: -.04em; }
+.workspace-shell #dashboard-view-root .rounded-xl,.workspace-shell #dashboard-view-root .rounded-2xl,
+.workspace-shell #live-feed-view-root .rounded-xl,.workspace-shell #live-feed-view-root .rounded-2xl,
+.workspace-shell #settings-view-root .rounded-xl,.workspace-shell #settings-view-root .rounded-2xl,
+.workspace-shell #battlecards-view-root .rounded-xl,.workspace-shell #battlecards-view-root .rounded-2xl,
+.workspace-shell #competitors-view-root .rounded-xl,.workspace-shell #signals-view-root .rounded-xl { border-color: var(--vx-border); }
+.workspace-shell #dashboard-view-root .glass-panel,.workspace-shell #live-feed-view-root .glass-panel,
+.workspace-shell #settings-view-root .glass-panel,.workspace-shell #battlecards-view-root .glass-panel,
+.workspace-shell #competitors-view-root .glass-panel,.workspace-shell #signals-view-root .glass-panel {
+  border: 1px solid var(--vx-border) !important; border-radius: 16px !important;
+  background: linear-gradient(145deg,rgba(21,32,46,.94),rgba(15,24,35,.96)) !important;
+  box-shadow: 0 16px 42px rgba(0,0,0,.15), inset 0 1px rgba(255,255,255,.025) !important;
+}
+.workspace-shell #dashboard-view-root > div:not(:first-child) { animation: vx-rise .48s both; }
+.workspace-shell #dashboard-view-root > div:nth-child(2) { animation-delay: 50ms; }
+.workspace-shell #dashboard-view-root > div:nth-child(3) { animation-delay: 100ms; }
+.workspace-shell #dashboard-view-root > div:nth-child(4) { animation-delay: 150ms; }
+.workspace-shell #dashboard-view-root > div:nth-child(5) { animation-delay: 200ms; }
+.workspace-shell input,.workspace-shell select,.workspace-shell textarea { color: #e6eee9 !important; border-color: var(--vx-border) !important; background-color: #0e1721 !important; font-size: 13px !important; }
+.workspace-shell input::placeholder { color: #718194 !important; }
+.workspace-shell button { transition: color .18s, background-color .18s, border-color .18s, box-shadow .18s, transform .18s; }
+.workspace-shell #dashboard-view-root button[type="submit"] { color: #0b1511 !important; background: linear-gradient(110deg,#9bcab5,#7fb39b) !important; box-shadow: 0 8px 22px rgba(81,150,119,.17); }
+.workspace-shell #dashboard-view-root button[type="submit"]:hover { transform: translateY(-1px); box-shadow: 0 11px 25px rgba(81,150,119,.24); }
+.workspace-shell table { min-width: 690px; border-collapse: collapse; }
+.workspace-shell th { color: #8fa097 !important; font-size: 10px !important; letter-spacing: .08em; }
+.workspace-shell td { color: #c1ccc7; font-size: 12px !important; }
+.workspace-shell tr { border-color: rgba(159,180,207,.1) !important; }
+.workspace-shell .workspace-footer { max-width: 1500px; margin: 28px auto 0; padding: 14px 0 0; border-top: 1px solid var(--vx-border); color: #778797 !important; font-size: 11px; }
+.vx-workspace-section-marker { position: absolute; top: 0; left: clamp(18px,3vw,48px); width: 80px; height: 2px; transform-origin: left; background: #91c4ae; }
+.workspace-loading { display: grid; min-height: 220px; place-content: center; text-align: center; color: #e5eee9; }
+.workspace-loading p { color: #8b9baa; }
+.workspace-shell .workspace-page { width: 100%; max-width: 1500px; padding: 8px 0 32px; color: var(--vx-ink); }
+.workspace-shell .page-heading { align-items: flex-end; margin-bottom: 22px; }
+.workspace-shell .page-heading h1 { color: #edf3f0 !important; font-size: clamp(27px, 3vw, 36px); letter-spacing: -.05em; }
+.workspace-shell .page-heading p { color: #a0adba !important; font-size: 13px; line-height: 1.65; }
+.workspace-shell .eyebrow { margin-bottom: 9px; color: #9bc9b3 !important; font-size: 10px; letter-spacing: .14em; }
+.workspace-shell .surface-panel { border-color: var(--vx-border) !important; border-radius: 16px; color: var(--vx-ink); background: linear-gradient(145deg,rgba(21,32,46,.94),rgba(15,24,35,.96)) !important; box-shadow: 0 16px 42px rgba(0,0,0,.15),inset 0 1px rgba(255,255,255,.025) !important; }
+.workspace-shell .panel-heading h2 { color: #e7efeb !important; font-size: 15px; }
+.workspace-shell .panel-heading p { color: #94a3b2 !important; font-size: 12px; line-height: 1.6; }
+.workspace-shell .metric-card { border-color: var(--vx-border) !important; border-radius: 14px; background: linear-gradient(145deg,#152130,#111a25) !important; box-shadow: 0 12px 28px rgba(0,0,0,.13); }
+.workspace-shell .metric-top { color: #a7b4bf !important; font-size: 11px; }
+.workspace-shell .metric-value { color: #edf4f0 !important; font-size: 27px; }
+.workspace-shell .metric-detail { color: #8d9baa !important; font-size: 11px; }
+.workspace-shell .metric-icon,.workspace-shell .signal-type-icon,.workspace-shell .empty-state-icon { color: #a8d2c1 !important; border-color: rgba(132,184,164,.2) !important; background: rgba(132,184,164,.08) !important; }
+.workspace-shell .metric-green .metric-icon,.workspace-shell .metric-violet .metric-icon,.workspace-shell .metric-amber .metric-icon { color: #a8d2c1 !important; background: rgba(132,184,164,.08) !important; }
+.workspace-shell .field-label { color: #a7b5c1 !important; font-size: 12px; }
+.workspace-shell .workspace-input { min-height: 42px; color: #e7efeb !important; border-color: var(--vx-border) !important; border-radius: 10px; background: #0e1721 !important; font-size: 13px; }
+.workspace-shell .workspace-input::placeholder { color: #718194 !important; }
+.workspace-shell .primary-button { color: #0b1511 !important; border-color: #96c4ae !important; background: linear-gradient(110deg,#9bcab5,#7fb39b) !important; box-shadow: 0 8px 22px rgba(81,150,119,.17) !important; }
+.workspace-shell .primary-button:hover { transform: translateY(-1px); box-shadow: 0 11px 25px rgba(81,150,119,.24) !important; }
+.workspace-shell .secondary-button { color: #c4d0ca !important; border-color: var(--vx-border) !important; background: rgba(255,255,255,.035) !important; }
+.workspace-shell .secondary-button:hover { border-color: rgba(132,184,164,.32) !important; background: rgba(132,184,164,.08) !important; }
+.workspace-shell .status-badge { font-size: 10px; }
+.workspace-shell .muted-copy,.workspace-shell .small-muted { color: #93a2b1 !important; font-size: 11px; }
+.workspace-shell .data-source-note { border-color: rgba(198,162,101,.18); color: #c4b18f; background: rgba(198,162,101,.055); font-size: 11px; }
+.workspace-shell .chart-wrap { min-width: 0; }
+.workspace-shell .chart-legend { color: #a3b0bc; font-size: 11px; }
+.workspace-shell .activity-row { border-color: var(--vx-border); }
+.workspace-shell .activity-row strong { color: #dfe8e3; font-size: 12px; }
+.workspace-shell .activity-row p,.workspace-shell .activity-row small { color: #93a2b1; font-size: 11px; }
+.workspace-shell .quick-actions button { min-height: 52px; color: #c3d0c9; border-color: var(--vx-border); background: rgba(255,255,255,.025); font-size: 12px; }
+.workspace-shell .quick-actions button:hover { color: #dff0e7; border-color: rgba(132,184,164,.3); background: rgba(132,184,164,.06); }
+.workspace-shell .inline-link,.workspace-shell .text-action { color: #a8d2c1 !important; }
+.workspace-shell .inline-warning { border-color: rgba(198,162,101,.2); color: #d3b780; background: rgba(198,162,101,.07); }
+.workspace-shell .inline-error { border-color: rgba(221,130,130,.2); color: #e2a4a4; background: rgba(221,130,130,.07); }
+.workspace-shell .setup-steps li { color: #a7b4bf; }
+.workspace-shell .setup-steps li span { color: #b9dfcc; background: rgba(132,184,164,.1); }
+.workspace-shell .result-evidence { color: #b7c4be !important; border-color: var(--vx-border) !important; background: rgba(255,255,255,.025) !important; }
+.workspace-shell .result-evidence strong { color: #b5d9c6 !important; }
+.workspace-shell .recharts-text { fill: #91a0ae !important; }
+.workspace-shell .recharts-cartesian-grid-horizontal line,.workspace-shell .recharts-cartesian-grid-vertical line { stroke: rgba(159,180,207,.13) !important; }
+.workspace-shell .workspace-loading { border-color: var(--vx-border) !important; background: #111a25 !important; }
+.workspace-shell .workspace-loading p { color: #8b9baa; }
+.loading-orbit { width: 28px; height: 28px; margin: 0 auto 16px; border: 2px solid rgba(132,184,164,.2); border-top-color: #91c4ae; border-radius: 50%; animation: sfSpin .9s linear infinite; }
+.vx-loading { color: #e7f0eb !important; background: #0b1018 !important; }
+.vx-loading-mark { color: #a8d2c1 !important; border-color: rgba(132,184,164,.32) !important; background: #14231f !important; }
+.command-dialog { color: #e8efeb; border-color: var(--vx-border) !important; background: #121c27 !important; }
+.command-input-row { color: #9dc9b3 !important; border-color: var(--vx-border) !important; }
+.command-input-row input { color: #e9f1ed !important; background: transparent !important; }
+.command-caption,.command-help { color: #8091a1 !important; }
+.command-item { color: #c4d0ca !important; }
+.command-item:hover { background: rgba(132,184,164,.08) !important; }
+.command-icon { color: #a6d1bb !important; }
+.command-overlay { background: rgba(3,8,12,.68) !important; backdrop-filter: blur(7px); }
+@keyframes vx-rise { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 1080px) {
+  .vx-workspace-nav { gap: 14px; }
+  .vx-brand small { display: none; }
+  .vx-workspace-tabs button { padding: 0 9px; }
+  .vx-workspace-tabs button span { font-size: 11px; }
+  .workspace-topbar { padding-right: 20px; padding-left: 20px; }
+  .workspace-content { padding-right: 20px; padding-left: 20px; }
+}
+@media (max-width: 760px) {
+  .vx-workspace-nav { min-height: 62px; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
+  .vx-brand { min-height: 61px; font-size: 12px; }
+  .vx-brand-mark { width: 31px; height: 31px; }
+  .vx-workspace-user { min-height: 61px; gap: 7px; }
+  .vx-user-name { display: none; }
+  .vx-workspace-tabs { order: 3; width: calc(100% + 28px); height: 46px; margin: 0 -14px; padding: 0 8px; border-top: 1px solid var(--vx-border); }
+  .vx-workspace-tabs button { padding: 0 12px; font-size: 11px; }
+  .vx-workspace-tabs button svg { width: 15px; }
+  .workspace-main { height: calc(100dvh - 108px) !important; }
+  .workspace-topbar { top: 0; height: 62px; min-height: 62px; padding: 0 14px; }
+  .topbar-breadcrumb { gap: 6px; font-size: 10px; }
+  .topbar-breadcrumb span:first-child { display: none; }
+  .topbar-subtitle { display: none; }
+  .topbar-actions { gap: 6px; }
+  .command-trigger { width: 36px; justify-content: center; padding: 0; }
+  .command-trigger span,.command-trigger kbd { display: none; }
+  .connection-pill { padding: 7px; font-size: 0; }
+  .connection-pill .connection-dot { width: 7px; height: 7px; }
+  .preview-pill { display: none; }
+  .workspace-content { height: calc(100% - 62px); padding: 15px 14px 12px; }
+  .workspace-shell #dashboard-view-root > .border-b { align-items: flex-start; }
+  .workspace-shell #dashboard-view-root > .border-b h2 { font-size: 23px; }
+  .workspace-shell #dashboard-view-root > .border-b p { font-size: 12px !important; line-height: 1.6; }
+  .workspace-shell .page-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .workspace-shell .page-heading h1 { font-size: 27px; }
+  .workspace-shell .page-heading p { font-size: 12px; }
+  .workspace-shell .metric-grid,.workspace-shell .metric-grid-three { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .workspace-shell .dashboard-grid,.workspace-shell .dashboard-grid-main,.workspace-shell .competitor-layout,.workspace-shell .battlecard-layout,.workspace-shell .settings-grid { grid-template-columns: minmax(0,1fr); }
+  .workspace-shell .objection-card { grid-template-columns: minmax(0,1fr); }
+  .workspace-shell #dashboard-view-root .overflow-x-auto { max-width: calc(100vw - 60px); }
+  .workspace-shell #live-feed-view-root > div:first-child { height: auto; min-height: 400px; }
+  .workspace-shell #live-feed-view-root > div:last-child { height: auto; max-height: none; }
+  .workspace-shell #settings-view-root { display: grid; }
+  .workspace-shell #settings-view-root > div { grid-column: 1 / -1; }
+  .workspace-shell .workspace-footer { align-items: flex-start; gap: 8px; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell #dashboard-view-root > div:not(:first-child) { animation: none; }
+  .vx-workspace-ambient { display: none; }
+}
+/* VELTRIX FIX: Restore workspace scrolling */
+html,
+body,
+#root,
+.vx-app-view {
+  min-height: 100%;
+  height: auto !important;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+}
+
+.workspace-shell {
+  min-height: 100vh !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+.workspace-main {
+  height: auto !important;
+  min-height: calc(100vh - 72px) !important;
+  overflow: visible !important;
+}
+
+.workspace-content {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* =========================================================
+   VELTRIX WORKSPACE / SCROLL + READABILITY + MOTION REFINEMENT
+   Keep the document as the single vertical scroll container.
+   ========================================================= */
+html,
+body {
+  min-height:100%;
+  height:auto !important;
+  overflow-x:hidden !important;
+  overflow-y:auto !important;
+}
+#root {
+  min-height:100vh;
+  height:auto !important;
+  overflow:visible !important;
+}
+.vx-app-view {
+  min-height:100vh;
+  min-height:100svh;
+  height:auto !important;
+  max-height:none !important;
+  overflow:visible !important;
+}
+.workspace-shell {
+  display:block !important;
+  min-height:100vh !important;
+  min-height:100svh !important;
+  height:auto !important;
+  max-height:none !important;
+  overflow:visible !important;
+  contain:none !important;
+}
+.workspace-main {
+  display:block !important;
+  width:100%;
+  min-height:calc(100vh - 72px) !important;
+  height:auto !important;
+  max-height:none !important;
+  overflow:visible !important;
+}
+.workspace-content {
+  display:block !important;
+  width:100%;
+  min-height:0 !important;
+  height:auto !important;
+  max-height:none !important;
+  flex:none !important;
+  overflow:visible !important;
+  overflow-anchor:none;
+  padding-bottom:34px !important;
+}
+.workspace-content > div,
+.workspace-content .workspace-page {
+  max-height:none !important;
+  overflow:visible !important;
+}
+
+/* Stronger type scale: readable at laptop and desktop sizes. */
+.workspace-shell { font-size:15px; }
+.vx-workspace-nav { min-height:78px !important; gap:clamp(16px,3vw,44px) !important; }
+.vx-workspace-nav .vx-brand { font-size:17px !important; }
+.vx-workspace-nav .vx-brand small { font-size:9px !important; }
+.vx-workspace-nav .vx-brand-mark { width:36px !important; height:36px !important; }
+.vx-workspace-tabs button { font-size:11px !important; padding-left:14px !important; padding-right:14px !important; }
+.vx-user-name { font-size:12px !important; max-width:190px !important; }
+.vx-user-avatar { width:34px !important; height:34px !important; font-size:11px !important; }
+.vx-signout { width:36px !important; height:36px !important; }
+.workspace-topbar { min-height:76px !important; padding-top:15px !important; padding-bottom:15px !important; }
+.topbar-breadcrumb { font-size:11px !important; }
+.topbar-subtitle { font-size:12px !important; }
+.command-trigger { min-height:40px !important; font-size:12px !important; }
+.connection-pill,.preview-pill { font-size:9px !important; padding:8px 11px !important; }
+.workspace-content .page-heading h1 { font-size:clamp(34px,3.3vw,46px) !important; line-height:1.06 !important; }
+.workspace-content .page-heading p { font-size:14px !important; line-height:1.7 !important; max-width:820px !important; }
+.workspace-shell .eyebrow { font-size:10px !important; }
+.workspace-shell .surface-panel { padding:24px !important; }
+.workspace-shell .panel-heading h2 { font-size:16px !important; }
+.workspace-shell .panel-heading p { font-size:12px !important; line-height:1.65 !important; }
+.workspace-shell .metric-top { font-size:12px !important; }
+.workspace-shell .metric-value { font-size:31px !important; }
+.workspace-shell .metric-detail { font-size:11px !important; line-height:1.45 !important; }
+.workspace-shell .field-label { font-size:10px !important; }
+.workspace-shell .workspace-input,
+.workspace-shell input.workspace-input,
+.workspace-shell textarea.workspace-input,
+.workspace-shell .search-field input { font-size:13px !important; }
+.workspace-shell .workspace-input { min-height:44px !important; }
+.workspace-shell .primary-button,
+.workspace-shell .secondary-button,
+.workspace-shell .text-action,
+.workspace-shell .inline-link { font-size:12px !important; }
+.workspace-shell .status-badge { font-size:10px !important; }
+.workspace-shell .data-source-note,
+.workspace-shell .inline-warning,
+.workspace-shell .inline-error,
+.workspace-shell .inline-success { font-size:12px !important; line-height:1.65 !important; }
+.workspace-shell .muted-copy,
+.workspace-shell .small-muted,
+.workspace-shell .small-warning,
+.workspace-shell .field-help { font-size:11px !important; line-height:1.6 !important; }
+.workspace-shell .activity-row strong,
+.workspace-shell .integration-row strong,
+.workspace-shell .competitor-list-item strong,
+.workspace-shell .battlecard-list-item strong { font-size:13px !important; }
+.workspace-shell .activity-row p,
+.workspace-shell .integration-row p,
+.workspace-shell .activity-row small,
+.workspace-shell .integration-row small,
+.workspace-shell .competitor-list-item small,
+.workspace-shell .battlecard-list-item small { font-size:11px !important; line-height:1.55 !important; }
+.workspace-shell .workspace-footer { font-size:10px !important; padding-bottom:12px; }
+
+
+
+/* VELTRIX WORKSPACE FINISH — deep charcoal, no decorative sweep animation. */
+.workspace-shell {
+  --vx-bg: #0a1017 !important;
+  --vx-panel: #111a25 !important;
+  --vx-panel-raised: #162230 !important;
+  --vx-border: rgba(159, 180, 207, .14) !important;
+  --vx-ink: #edf3f0 !important;
+  --vx-muted: #9aa9b8 !important;
+  --vx-soft: #758596 !important;
+  --vx-accent: #9bcab5 !important;
+  color: var(--vx-ink) !important;
+  background: radial-gradient(ellipse 70% 48% at 50% -18%, rgba(79, 112, 104, .11), transparent 72%), #0a1017 !important;
+  min-height: 100vh !important;
+  min-height: 100svh !important;
+  height: auto !important;
+  overflow: visible !important;
+  contain: none !important;
+}
+.workspace-shell .vx-workspace-ambient {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  background: radial-gradient(ellipse 50% 42% at 0% 100%, rgba(65, 103, 91, .075), transparent 74%) !important;
+  filter: none !important;
+}
+.workspace-shell .vx-workspace-nav {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 45 !important;
+  background: rgba(10, 16, 23, .96) !important;
+  border-bottom: 1px solid var(--vx-border) !important;
+  backdrop-filter: blur(16px);
+}
+.workspace-shell .workspace-main {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: calc(100vh - 72px) !important;
+  max-height: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+.workspace-shell .workspace-topbar {
+  position: relative !important;
+  top: auto !important;
+  height: auto !important;
+  min-height: 72px !important;
+  background: rgba(10, 16, 23, .9) !important;
+  border-bottom: 1px solid var(--vx-border) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .workspace-content {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  flex: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+  padding-bottom: 38px !important;
+}
+.workspace-shell .workspace-page,
+.workspace-shell .workspace-content > div,
+.workspace-shell #dashboard-view-root,
+.workspace-shell #competitors-view-root,
+.workspace-shell #signals-view-root,
+.workspace-shell #battlecards-view-root,
+.workspace-shell #live-feed-view-root,
+.workspace-shell #settings-view-root {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+.workspace-shell .surface-panel,
+.workspace-shell .glass-panel,
+.workspace-shell .metric-card,
+.workspace-shell .runtime-card,
+.workspace-shell .secret-row,
+.workspace-shell .research-result {
+  color: #e7eee9 !important;
+  background: linear-gradient(145deg, #131e2a, #101923) !important;
+  border-color: rgba(159, 180, 207, .14) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .2) !important;
+}
+.workspace-shell .page-heading h1,
+.workspace-shell .surface-panel h2,
+.workspace-shell .surface-panel h3,
+.workspace-shell .metric-value,
+.workspace-shell .activity-row strong {
+  color: #edf3f0 !important;
+}
+.workspace-shell .page-heading p,
+.workspace-shell .panel-heading p,
+.workspace-shell .activity-row p,
+.workspace-shell .activity-row small,
+.workspace-shell .muted-copy,
+.workspace-shell .small-muted {
+  color: #a1afbb !important;
+}
+.workspace-shell .workspace-input,
+.workspace-shell input,
+.workspace-shell select,
+.workspace-shell textarea {
+  color: #e7eee9 !important;
+  background: #0d151e !important;
+  border-color: rgba(159, 180, 207, .17) !important;
+}
+.workspace-shell .workspace-footer { color: #8c9aa8 !important; border-color: var(--vx-border) !important; }
+.workspace-shell .surface-panel::before,
+.workspace-shell .chart-wrap::after,
+.workspace-shell .metric-card::after,
+.workspace-shell .quick-actions button::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
+.workspace-shell .page-heading,
+.workspace-shell .metric-card,
+.workspace-shell .surface-panel,
+.workspace-shell .dashboard-grid > *,
+.workspace-shell #dashboard-view-root > div:not(:first-child) {
+  animation: none !important;
+  filter: none !important;
+}
+.workspace-shell .surface-panel:hover,
+.workspace-shell .metric-card:hover,
+.workspace-shell .activity-row:hover,
+.workspace-shell .signal-item:hover,
+.workspace-shell .integration-row:hover,
+.workspace-shell .competitor-list-item:hover,
+.workspace-shell .battlecard-list-item:hover {
+  transform: none !important;
+}
+.workspace-shell .connection-dot { animation: none !important; }
+.workspace-shell .chart-wrap:after { animation: none !important; }
+.workspace-shell .primary-button,
+.workspace-shell .secondary-button,
+.workspace-shell .icon-button,
+.workspace-shell .quick-actions button,
+.workspace-shell .vx-workspace-tabs button {
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease !important;
+}
+.vx-loading-mark { animation: none !important; }
+.vx-loading i::after { animation: none !important; left: 0 !important; width: 100% !important; }
+
+@media (max-width: 760px) {
+  .workspace-shell .workspace-topbar { position: relative !important; }
+  .workspace-shell .workspace-content { padding: 22px 15px 32px !important; }
+}
+
+
+/* VELTRIX FINAL POLISH — stronger contrast, larger type, refined motion. */
+.workspace-shell .vx-workspace-nav {
+  min-height: 82px !important;
+  color: #eef5f1 !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand,
+.workspace-shell .vx-workspace-nav .vx-brand > span:not(.vx-brand-mark) {
+  color: #f2f6f3 !important;
+  opacity: 1 !important;
+  font-size: 18px !important;
+  font-weight: 750 !important;
+  letter-spacing: .12em !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand small {
+  color: #a9b7b0 !important;
+  border-left-color: rgba(190, 211, 200, .3) !important;
+  font-size: 10px !important;
+  letter-spacing: .14em !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand-mark {
+  width: 38px !important;
+  height: 38px !important;
+  color: #d8eee2 !important;
+  background: #14221e !important;
+  border: 1px solid rgba(155, 202, 181, .42) !important;
+  box-shadow: 0 0 22px rgba(89, 151, 120, .12) !important;
+}
+.workspace-shell .vx-workspace-tabs {
+  gap: 5px !important;
+}
+.workspace-shell .vx-workspace-tabs button {
+  min-height: 48px !important;
+  padding: 0 15px !important;
+  gap: 9px !important;
+  border-radius: 9px 9px 0 0 !important;
+  color: #b2c0ba !important;
+  opacity: 1 !important;
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  letter-spacing: .005em !important;
+  text-transform: none !important;
+  background: transparent !important;
+  transition: color .22s ease, background-color .22s ease, transform .22s ease !important;
+}
+.workspace-shell .vx-workspace-tabs button svg {
+  width: 17px !important;
+  height: 17px !important;
+  color: currentColor !important;
+  opacity: .95 !important;
+}
+.workspace-shell .vx-workspace-tabs button:hover {
+  color: #f2f7f4 !important;
+  background: rgba(155, 202, 181, .09) !important;
+  transform: translateY(-1px);
+}
+.workspace-shell .vx-workspace-tabs button.active {
+  color: #f0fff6 !important;
+  background: rgba(139, 190, 164, .14) !important;
+  box-shadow: inset 0 -2px 0 #a6d5ba !important;
+}
+.workspace-shell .vx-workspace-tabs button.active::after {
+  display: none !important;
+  content: none !important;
+}
+.workspace-shell .vx-workspace-tabs .vx-tab-indicator {
+  position: absolute !important;
+  left: 12px !important;
+  right: 12px !important;
+  bottom: 0 !important;
+  height: 3px !important;
+  border-radius: 3px 3px 0 0 !important;
+  background: #a6d5ba !important;
+  box-shadow: 0 0 14px rgba(166, 213, 186, .35) !important;
+}
+.workspace-shell .vx-workspace-user {
+  gap: 11px !important;
+}
+.workspace-shell .vx-user-name {
+  color: #c4d0ca !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  max-width: 200px !important;
+}
+.workspace-shell .vx-user-avatar {
+  color: #eff8f2 !important;
+  background: #263b32 !important;
+  border: 1px solid rgba(166, 213, 186, .42) !important;
+  font-size: 12px !important;
+}
+.workspace-shell .vx-signout {
+  color: #dce8e1 !important;
+  background: #142019 !important;
+  border: 1px solid rgba(166, 213, 186, .25) !important;
+}
+.workspace-shell .vx-signout:hover {
+  color: #f4fff8 !important;
+  background: #243b30 !important;
+  border-color: rgba(166, 213, 186, .6) !important;
+}
+
+/* Comfortable readable type scale throughout all six workspace tabs. */
+.workspace-shell .workspace-topbar .topbar-breadcrumb { font-size: 12px !important; }
+.workspace-shell .workspace-topbar .topbar-subtitle { color: #a0aea7 !important; font-size: 13px !important; }
+.workspace-shell .command-trigger { color: #c3d0c9 !important; font-size: 13px !important; }
+.workspace-shell .connection-pill,
+.workspace-shell .preview-pill { color: #c0cec6 !important; font-size: 10px !important; }
+.workspace-shell .page-heading h1 { font-size: clamp(34px, 3.8vw, 46px) !important; line-height: 1.08 !important; }
+.workspace-shell .page-heading p { color: #b0bdb6 !important; font-size: 14px !important; line-height: 1.75 !important; }
+.workspace-shell .eyebrow { color: #a6d5ba !important; font-size: 10px !important; letter-spacing: .16em !important; }
+.workspace-shell .panel-heading h2 { color: #edf5f0 !important; font-size: 17px !important; font-weight: 650 !important; }
+.workspace-shell .panel-heading p { color: #a8b6ae !important; font-size: 13px !important; line-height: 1.65 !important; }
+.workspace-shell .metric-top { color: #c0ccc5 !important; font-size: 12px !important; }
+.workspace-shell .metric-value { color: #f0f6f2 !important; font-size: 31px !important; }
+.workspace-shell .metric-detail { color: #a0aea6 !important; font-size: 11px !important; }
+.workspace-shell .field-label { color: #c0cdc5 !important; font-size: 11px !important; }
+.workspace-shell .workspace-input,
+.workspace-shell input,
+.workspace-shell select,
+.workspace-shell textarea { font-size: 14px !important; }
+.workspace-shell .primary-button,
+.workspace-shell .secondary-button,
+.workspace-shell .text-action,
+.workspace-shell .inline-link { font-size: 13px !important; }
+.workspace-shell .status-badge { font-size: 10px !important; }
+.workspace-shell .activity-row strong,
+.workspace-shell .signal-item strong,
+.workspace-shell .competitor-list-item strong,
+.workspace-shell .battlecard-list-item strong { color: #eff5f1 !important; font-size: 14px !important; }
+.workspace-shell .activity-row p,
+.workspace-shell .signal-item p,
+.workspace-shell .competitor-list-item p,
+.workspace-shell .battlecard-list-item p { color: #b0bdb5 !important; font-size: 13px !important; line-height: 1.65 !important; }
+.workspace-shell .activity-row small,
+.workspace-shell .signal-item small,
+.workspace-shell .competitor-list-item small,
+.workspace-shell .battlecard-list-item small { color: #97a69e !important; font-size: 11px !important; }
+.workspace-shell .workspace-footer { font-size: 11px !important; }
+
+/* Stable workspace rendering: disable all non-essential movement and fades
+   inside the signed-in workspace. This prevents page/tab flicker. */
+.workspace-shell,
+.workspace-shell *,
+.workspace-shell *::before,
+.workspace-shell *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.workspace-shell .vx-tab-content,
+.workspace-shell .surface-panel,
+.workspace-shell .metric-card,
+.workspace-shell .quick-actions button,
+.workspace-shell .activity-row,
+.workspace-shell .signal-item,
+.workspace-shell .competitor-list-item,
+.workspace-shell .battlecard-list-item {
+  animation: none !important;
+  filter: none !important;
+  transform: none !important;
+  transition: none !important;
+}
+.workspace-shell .surface-panel:hover,
+.workspace-shell .metric-card:hover,
+.workspace-shell .quick-actions button:hover,
+.workspace-shell .activity-row:hover,
+.workspace-shell .signal-item:hover,
+.workspace-shell .competitor-list-item:hover,
+.workspace-shell .battlecard-list-item:hover {
+  transform: none !important;
+  filter: none !important;
+  box-shadow: inherit !important;
+}
+.workspace-shell .vx-workspace-tabs button:focus-visible {
+  outline: 2px solid #a6d5ba !important;
+  outline-offset: -4px !important;
+}
+@media (max-width: 1100px) {
+  .workspace-shell .vx-workspace-nav .vx-brand { font-size: 16px !important; }
+  .workspace-shell .vx-workspace-tabs button { font-size: 12px !important; padding-left: 11px !important; padding-right: 11px !important; }
+}
+@media (max-width: 760px) {
+  .workspace-shell .vx-workspace-nav { min-height: 64px !important; }
+  .workspace-shell .vx-workspace-nav .vx-brand { font-size: 14px !important; }
+  .workspace-shell .vx-workspace-tabs { gap: 3px !important; }
+  .workspace-shell .vx-workspace-tabs button { min-height: 44px !important; padding: 0 11px !important; font-size: 12px !important; }
+  .workspace-shell .vx-workspace-tabs button svg { width: 15px !important; height: 15px !important; }
+  .workspace-shell .page-heading h1 { font-size: clamp(29px, 8vw, 36px) !important; }
+  .workspace-shell .page-heading p { font-size: 13px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .vx-tab-content { animation: none !important; }
+  .workspace-shell .surface-panel,
+  .workspace-shell .metric-card,
+  .workspace-shell .quick-actions button,
+  .workspace-shell .vx-workspace-tabs button { transition: none !important; }
+}
+
+
+/* VELTRIX CONTRAST PATCH — consistent readable dark surfaces across Signals,
+   Battlecards and Settings. Overrides the legacy light-theme component rules. */
+.workspace-shell .signal-item,
+.workspace-shell .signal-item-expanded {
+  border-color: rgba(159,180,207,.16) !important;
+  background: transparent !important;
+}
+.workspace-shell .signal-summary {
+  color: #dce7e1 !important;
+  background: transparent !important;
+}
+.workspace-shell .signal-summary:hover {
+  background: rgba(132,184,164,.055) !important;
+}
+.workspace-shell .signal-main strong {
+  color: #f0f5f2 !important;
+  font-size: 14px !important;
+}
+.workspace-shell .signal-main small,
+.workspace-shell .signal-preview {
+  color: #aebbb4 !important;
+  background: transparent !important;
+  font-size: 12px !important;
+}
+.workspace-shell .signal-preview {
+  color: #c2cec7 !important;
+}
+.workspace-shell .signal-kpi small,
+.workspace-shell .signal-value small {
+  color: #a3b0a9 !important;
+  font-size: 10px !important;
+}
+.workspace-shell .signal-kpi strong,
+.workspace-shell .signal-value strong {
+  color: #c5e4d4 !important;
+  font-size: 13px !important;
+}
+.workspace-shell .signal-chevron {
+  color: #c1d0c8 !important;
+}
+.workspace-shell .signal-expanded {
+  color: #d1dcd5 !important;
+  background: transparent !important;
+}
+.workspace-shell .signal-expanded .detail-strong {
+  color: #edf4f0 !important;
+  font-size: 13px !important;
+}
+.workspace-shell .signal-expanded .evidence-row,
+.workspace-shell .signal-expanded .recommendation-row,
+.workspace-shell .signal-expanded .person-row,
+.workspace-shell .signal-expanded .reasoning-box {
+  color: #d1dcd5 !important;
+  border-color: rgba(159,180,207,.16) !important;
+  background: #0d151e !important;
+  font-size: 12px !important;
+  line-height: 1.65 !important;
+}
+.workspace-shell .signal-expanded .person-row strong {
+  color: #f0f5f2 !important;
+  font-size: 12px !important;
+}
+.workspace-shell .signal-expanded .person-row small {
+  color: #aab8b0 !important;
+  font-size: 11px !important;
+}
+.workspace-shell .signal-expanded .field-label {
+  color: #bdcbc3 !important;
+}
+
+.workspace-shell .battlecard-list-item {
+  color: #dce7e1 !important;
+  background: transparent !important;
+}
+.workspace-shell .battlecard-list-item:hover,
+.workspace-shell .competitor-list-item:hover {
+  color: #f0f6f2 !important;
+  background: rgba(132,184,164,.07) !important;
+}
+.workspace-shell .battlecard-selected,
+.workspace-shell .competitor-selected {
+  color: #f1f7f3 !important;
+  border-color: rgba(166,213,186,.38) !important;
+  background: rgba(132,184,164,.14) !important;
+}
+.workspace-shell .battlecard-list-item strong,
+.workspace-shell .competitor-list-item strong {
+  color: #eff5f1 !important;
+  font-size: 14px !important;
+}
+.workspace-shell .battlecard-list-item small,
+.workspace-shell .competitor-list-item small {
+  color: #aab8b0 !important;
+  font-size: 11px !important;
+}
+.workspace-shell .battlecard-avatar,
+.workspace-shell .competitor-monogram {
+  color: #edf5f0 !important;
+  border-color: rgba(166,213,186,.24) !important;
+  background: #1b2c27 !important;
+}
+.workspace-shell .objection-card {
+  color: #d5dfd9 !important;
+  border-color: rgba(159,180,207,.17) !important;
+  background: #0d151e !important;
+}
+.workspace-shell .objection-card p {
+  color: #d4ded8 !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+}
+.workspace-shell .objection-card .field-label {
+  color: #b8c8bf !important;
+}
+.workspace-shell .objection-answer {
+  border-left-color: rgba(166,213,186,.24) !important;
+}
+.workspace-shell .objection-answer .field-label {
+  color: #b9dec9 !important;
+}
+.workspace-shell .rich-list-row {
+  color: #c1cdc6 !important;
+  font-size: 12px !important;
+  line-height: 1.7 !important;
+}
+.workspace-shell .tag-pill {
+  color: #c7d9ce !important;
+  border-color: rgba(159,180,207,.18) !important;
+  background: rgba(255,255,255,.035) !important;
+}
+
+.workspace-shell .integration-row {
+  border-bottom-color: rgba(159,180,207,.16) !important;
+}
+.workspace-shell .integration-row strong {
+  color: #f0f5f2 !important;
+  font-size: 14px !important;
+}
+.workspace-shell .integration-row p {
+  color: #b4c0b9 !important;
+  font-size: 12px !important;
+  line-height: 1.65 !important;
+}
+.workspace-shell .integration-icon,
+.workspace-shell .runtime-model-icon {
+  color: #b9dec9 !important;
+  border-color: rgba(166,213,186,.24) !important;
+  background: rgba(132,184,164,.09) !important;
+}
+.workspace-shell .runtime-card {
+  color: #e8f0eb !important;
+  border-color: rgba(159,180,207,.18) !important;
+  background: #0d151e !important;
+}
+.workspace-shell .runtime-card strong {
+  color: #f0f5f2 !important;
+  font-size: 14px !important;
+}
+.workspace-shell .runtime-card small {
+  color: #b1beb6 !important;
+  font-size: 11px !important;
+}
+.workspace-shell .secret-row {
+  color: #dce7e1 !important;
+  border-color: rgba(159,180,207,.18) !important;
+  background: #0d151e !important;
+}
+.workspace-shell .secret-row > div,
+.workspace-shell .secret-row > div svg {
+  color: #b9dec9 !important;
+}
+.workspace-shell .secret-row code {
+  color: #edf4f0 !important;
+  font-size: 11px !important;
+}
+.workspace-shell .setup-steps li {
+  color: #bdc9c2 !important;
+  font-size: 12px !important;
+  line-height: 1.6 !important;
+}
+.workspace-shell .setup-steps li span {
+  color: #c9e6d7 !important;
+  background: rgba(132,184,164,.13) !important;
+}
+.workspace-shell .readiness-list > div {
+  color: #c1cdc6 !important;
+  font-size: 12px !important;
+}
+.workspace-shell .readiness-list > div svg {
+  color: #b5d8c5 !important;
+}
+.workspace-shell #settings-view-root .text-slate-300 {
+  color: #c5d0ca !important;
+}
+.workspace-shell #settings-view-root .text-slate-400 {
+  color: #b0bdb6 !important;
+}
+.workspace-shell #settings-view-root .text-slate-500 {
+  color: #98a79f !important;
+}
+.workspace-shell #settings-view-root .text-slate-600,
+.workspace-shell #battlecards-view-root .text-slate-500,
+.workspace-shell #battlecards-view-root .text-slate-600 {
+  color: #91a097 !important;
+}
+
+
+/* Restore the original black Activity brand mark in the signed-in workspace. */
+.workspace-shell .vx-workspace-nav .vx-brand-mark {
+  color: #ffffff !important;
+  background: #050607 !important;
+  border: 1px solid #050607 !important;
+  box-shadow: none !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand-mark svg {
+  width: 21px !important;
+  height: 21px !important;
+}
+.vx-loading-mark {
+  color: #ffffff !important;
+  background: #050607 !important;
+  border: 1px solid #050607 !important;
+  box-shadow: none !important;
+}
+
+
+/* Competitors page: unify forms, saved records and setup notices with the dark workspace. */
+.workspace-shell #competitors-view-root .surface-panel {
+  color: #e7eee9 !important;
+  background: linear-gradient(145deg, #131e2a, #101923) !important;
+  border-color: rgba(159,180,207,.16) !important;
+}
+.workspace-shell #competitors-view-root .surface-panel h2,
+.workspace-shell #competitors-view-root .surface-panel h3,
+.workspace-shell #competitors-view-root .surface-panel strong {
+  color: #edf3f0 !important;
+}
+.workspace-shell #competitors-view-root .surface-panel p,
+.workspace-shell #competitors-view-root .surface-panel small,
+.workspace-shell #competitors-view-root .surface-panel label,
+.workspace-shell #competitors-view-root .surface-panel .field-label {
+  color: #aab8c2 !important;
+}
+.workspace-shell #competitors-view-root input,
+.workspace-shell #competitors-view-root input.workspace-input,
+.workspace-shell #competitors-view-root select,
+.workspace-shell #competitors-view-root textarea,
+.workspace-shell #competitors-view-root textarea.workspace-input {
+  color: #edf3f0 !important;
+  -webkit-text-fill-color: #edf3f0 !important;
+  caret-color: #b9dec9 !important;
+  background: #0b141e !important;
+  background-color: #0b141e !important;
+  border: 1px solid rgba(159,180,207,.22) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+  color-scheme: dark;
+}
+.workspace-shell #competitors-view-root input::placeholder,
+.workspace-shell #competitors-view-root textarea::placeholder {
+  color: #8292a1 !important;
+  -webkit-text-fill-color: #8292a1 !important;
+  opacity: 1 !important;
+}
+.workspace-shell #competitors-view-root input:focus,
+.workspace-shell #competitors-view-root textarea:focus,
+.workspace-shell #competitors-view-root select:focus {
+  border-color: rgba(145,196,174,.7) !important;
+  outline: 2px solid rgba(145,196,174,.12) !important;
+  outline-offset: 1px;
+}
+.workspace-shell #competitors-view-root input:-webkit-autofill,
+.workspace-shell #competitors-view-root input:-webkit-autofill:hover,
+.workspace-shell #competitors-view-root input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #edf3f0 !important;
+  box-shadow: 0 0 0 1000px #0b141e inset !important;
+  transition: background-color 99999s ease-out 0s;
+}
+.workspace-shell #competitors-view-root form.rounded-xl,
+.workspace-shell #competitors-view-root .rounded-xl.border,
+.workspace-shell #competitors-view-root div[class*="bg-slate-950"] {
+  color: #dbe5df !important;
+  background: #0d1721 !important;
+  border-color: rgba(159,180,207,.17) !important;
+}
+.workspace-shell #competitors-view-root .competitor-monogram,
+.workspace-shell #competitors-view-root .profile-big-monogram {
+  color: #d9eee2 !important;
+  background: #1a2b25 !important;
+  border-color: rgba(145,196,174,.3) !important;
+}
+.workspace-shell #competitors-view-root .small-warning {
+  color: #d7bd8a !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  line-height: 1.65 !important;
+}
+.workspace-shell #competitors-view-root .inline-warning {
+  color: #e0c58f !important;
+  background: rgba(157,119,54,.12) !important;
+  border: 1px solid rgba(198,162,101,.28) !important;
+  border-radius: 9px !important;
+  padding: 12px 14px !important;
+  font-size: 12px !important;
+  line-height: 1.65 !important;
+}
+.workspace-shell #competitors-view-root .inline-error {
+  color: #efb7b7 !important;
+  background: rgba(155,67,67,.13) !important;
+  border-color: rgba(221,130,130,.28) !important;
+}
+.workspace-shell #competitors-view-root .competitor-list-item {
+  color: #bdc9c2 !important;
+  background: transparent !important;
+}
+.workspace-shell #competitors-view-root .competitor-list-item strong {
+  color: #edf3f0 !important;
+}
+.workspace-shell #competitors-view-root .competitor-list-item small {
+  color: #9aa9b5 !important;
+}
+.workspace-shell #competitors-view-root .competitor-selected {
+  background: rgba(132,184,164,.09) !important;
+  border-color: rgba(145,196,174,.3) !important;
+}
+.workspace-shell #competitors-view-root .profile-footnote,
+.workspace-shell #competitors-view-root .detail-list-row small {
+  color: #96a5b0 !important;
+}
+
+
+/* VELTRIX SIGNED-IN EXPERIENCE — cinematic orbital motion, inspired by the
+   supplied geometry, kinetic typography and luminous-particle references. */
+.workspace-shell {
+  --vx-bg: #08111c !important;
+  --vx-panel: #101c2a !important;
+  --vx-panel-raised: #162538 !important;
+  --vx-accent: #91c9e8 !important;
+  background:
+    radial-gradient(ellipse 58% 48% at 88% 9%, rgba(37, 105, 151, .16), transparent 72%),
+    radial-gradient(ellipse 46% 44% at 5% 82%, rgba(48, 107, 112, .10), transparent 70%),
+    #08111c !important;
+}
+.workspace-shell .vx-workspace-atmosphere {
+  position: absolute;
+  z-index: 0;
+  top: 82px;
+  left: 0;
+  right: 0;
+  height: min(760px, 92vh);
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint;
+  background:
+    radial-gradient(ellipse 36% 42% at 82% 30%, rgba(38, 112, 161, .09), transparent 72%),
+    radial-gradient(ellipse 30% 40% at 15% 66%, rgba(78, 132, 135, .055), transparent 70%);
+}
+.workspace-shell .vx-workspace-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .26;
+  background-image: linear-gradient(rgba(148, 183, 205, .035) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(148, 183, 205, .035) 1px, transparent 1px);
+  background-size: 76px 76px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 84%);
+}
+.workspace-shell .vx-atmosphere-orbit {
+  position: absolute;
+  top: -36px;
+  right: clamp(2%, 7vw, 116px);
+  width: clamp(250px, 34vw, 440px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: .78;
+  filter: saturate(.9);
+}
+.workspace-shell .vx-orbit-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 34% 29%, #e7f8ff 0%, #8bc8e7 13%, #316b91 40%, #132b42 72%, #0b1725 100%);
+  box-shadow: 0 0 22px rgba(104, 184, 224, .35), 0 0 76px rgba(57, 128, 178, .20), inset 0 0 16px rgba(226, 248, 255, .32);
+  animation: vxOrbitCoreDrift 18s ease-in-out infinite alternate !important;
+}
+.workspace-shell .vx-orbit-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  border: 1px solid rgba(129, 190, 222, .23);
+  border-radius: 50%;
+  transform-style: preserve-3d;
+  box-shadow: 0 0 18px rgba(69, 139, 181, .055);
+  animation: vxOrbitRotationOne 46s linear infinite !important;
+}
+.workspace-shell .vx-orbit-ring::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: #d2f4ff;
+  box-shadow: 0 0 9px rgba(149, 222, 255, .88), 0 0 22px rgba(91, 173, 220, .48);
+}
+.workspace-shell .vx-orbit-ring-one {
+  width: 96%;
+  height: 43%;
+  border-color: rgba(135, 202, 235, .32);
+  animation-name: vxOrbitRotationOne !important;
+  animation-duration: 39s !important;
+}
+.workspace-shell .vx-orbit-ring-two {
+  width: 75%;
+  height: 68%;
+  border-color: rgba(119, 178, 208, .21);
+  animation-name: vxOrbitRotationTwo !important;
+  animation-duration: 53s !important;
+  animation-direction: reverse !important;
+}
+.workspace-shell .vx-orbit-ring-three {
+  width: 60%;
+  height: 88%;
+  border-color: rgba(154, 205, 220, .16);
+  animation-name: vxOrbitRotationThree !important;
+  animation-duration: 64s !important;
+}
+.workspace-shell .vx-orbit-satellite {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a5dff3;
+  box-shadow: 0 0 10px rgba(144, 213, 244, .82), 0 0 25px rgba(96, 175, 219, .35);
+}
+.workspace-shell .vx-orbit-satellite-one { transform: translate(124px, -112px); }
+.workspace-shell .vx-orbit-satellite-two { transform: translate(-148px, 64px); width: 4px; height: 4px; }
+.workspace-shell .vx-orbit-satellite-three { transform: translate(44px, 154px); width: 3px; height: 3px; }
+.workspace-shell .vx-atmosphere-mandala {
+  position: absolute;
+  left: -170px;
+  bottom: -218px;
+  width: clamp(330px, 42vw, 540px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: .34;
+  background:
+    repeating-conic-gradient(from 6deg, rgba(112, 176, 188, .23) 0deg .45deg, transparent .55deg 13deg),
+    radial-gradient(circle, transparent 0 18%, rgba(126, 185, 205, .22) 18.2% 18.6%, transparent 18.9% 31%, rgba(126, 185, 205, .16) 31.2% 31.6%, transparent 31.9% 48%, rgba(126, 185, 205, .18) 48.2% 48.6%, transparent 49% 65%, rgba(126, 185, 205, .2) 65.2% 65.6%, transparent 66%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 9%, #000 10% 72%, transparent 73%);
+  mask-image: radial-gradient(circle, transparent 0 9%, #000 10% 72%, transparent 73%);
+  animation: vxMandalaRotation 88s linear infinite !important;
+}
+.workspace-shell .vx-atmosphere-mandala i,
+.workspace-shell .vx-atmosphere-mandala b {
+  position: absolute;
+  inset: 17%;
+  border: 1px solid rgba(148, 199, 211, .17);
+  border-radius: 50%;
+}
+.workspace-shell .vx-atmosphere-mandala b {
+  inset: 29%;
+  transform: rotate(28deg) scaleX(.76);
+  border-color: rgba(148, 199, 211, .13);
+}
+.workspace-shell .vx-atmosphere-typography {
+  position: absolute;
+  left: 5%;
+  top: 205px;
+  display: grid;
+  gap: 14px;
+  max-width: 58%;
+  color: rgba(174, 205, 222, .11);
+  font-family: var(--font-mono);
+  font-size: clamp(12px, 1.45vw, 20px);
+  font-weight: 500;
+  letter-spacing: .28em;
+  line-height: 1.8;
+  white-space: nowrap;
+  transform: rotate(-13deg);
+  transform-origin: left center;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 66%, transparent);
+  animation: vxTypographyDrift 58s ease-in-out infinite alternate !important;
+}
+.workspace-shell .vx-atmosphere-typography span:nth-child(2) {
+  margin-left: 54px;
+  font-size: .82em;
+  letter-spacing: .36em;
+}
+.workspace-shell .vx-atmosphere-typography span:nth-child(3) {
+  margin-left: 17px;
+  font-size: .72em;
+  letter-spacing: .2em;
+}
+.workspace-shell .vx-workspace-atmosphere,
+.workspace-shell .vx-workspace-atmosphere * {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+.workspace-shell .vx-workspace-nav,
+.workspace-shell .workspace-main {
+  position: relative;
+  z-index: 1;
+}
+.workspace-shell .vx-workspace-nav {
+  background: rgba(8, 17, 28, .94) !important;
+  border-bottom-color: rgba(143, 184, 207, .16) !important;
+}
+.workspace-shell .vx-workspace-tabs button.active {
+  color: #eaf7ff !important;
+  background: rgba(91, 154, 190, .13) !important;
+  box-shadow: inset 0 -2px 0 #8bc8e7 !important;
+}
+.workspace-shell .vx-workspace-tabs .vx-tab-indicator {
+  background: #8bc8e7 !important;
+  box-shadow: 0 0 14px rgba(139, 200, 231, .32) !important;
+}
+.workspace-shell .vx-workspace-tabs button:hover {
+  color: #f1f9ff !important;
+  background: rgba(91, 154, 190, .075) !important;
+  transform: none !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand-mark {
+  border-color: #050607 !important;
+  color: #fff !important;
+  background: #050607 !important;
+  box-shadow: none !important;
+}
+.workspace-shell .workspace-topbar {
+  background: rgba(8, 17, 28, .83) !important;
+  border-bottom-color: rgba(143, 184, 207, .13) !important;
+}
+.workspace-shell .workspace-content .page-heading h1 {
+  text-shadow: 0 1px 20px rgba(87, 157, 199, .08);
+}
+.workspace-shell .vx-workspace-atmosphere .vx-orbit-core,
+.workspace-shell .vx-workspace-atmosphere .vx-orbit-ring,
+.workspace-shell .vx-workspace-atmosphere .vx-atmosphere-mandala,
+.workspace-shell .vx-workspace-atmosphere .vx-atmosphere-typography {
+  will-change: transform;
+}
+@keyframes vxOrbitRotationOne {
+  from { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(0deg); }
+  to { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(360deg); }
+}
+@keyframes vxOrbitRotationTwo {
+  from { transform: translate(-50%, -50%) rotateX(59deg) rotateY(24deg) rotateZ(0deg); }
+  to { transform: translate(-50%, -50%) rotateX(59deg) rotateY(24deg) rotateZ(360deg); }
+}
+@keyframes vxOrbitRotationThree {
+  from { transform: translate(-50%, -50%) rotateX(76deg) rotateY(-22deg) rotateZ(0deg); }
+  to { transform: translate(-50%, -50%) rotateX(76deg) rotateY(-22deg) rotateZ(360deg); }
+}
+@keyframes vxOrbitCoreDrift {
+  from { transform: translate(-50%, -50%) scale(.96); }
+  to { transform: translate(-50%, -50%) scale(1.045); }
+}
+@keyframes vxMandalaRotation {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes vxTypographyDrift {
+  from { translate: -8px 0; }
+  to { translate: 20px -16px; }
+}
+@media (max-width: 760px) {
+  .workspace-shell .vx-atmosphere-orbit {
+    width: 250px;
+    top: 5px;
+    right: -62px;
+    opacity: .48;
+  }
+  .workspace-shell .vx-atmosphere-mandala {
+    width: 300px;
+    left: -150px;
+    bottom: -170px;
+    opacity: .22;
+  }
+  .workspace-shell .vx-atmosphere-typography {
+    left: 2%;
+    top: 245px;
+    max-width: 90%;
+    font-size: 11px;
+    opacity: .65;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .vx-orbit-core,
+  .workspace-shell .vx-orbit-ring,
+  .workspace-shell .vx-atmosphere-mandala,
+  .workspace-shell .vx-atmosphere-typography {
+    animation: none !important;
+  }
+}
+
+
+/* VELTRIX — slow kinetic watermark typography (workspace only) */
+.workspace-shell .vx-atmosphere-typography {
+  animation: none !important;
+  color: rgba(174, 205, 222, .14) !important;
+}
+.workspace-shell .vx-atmosphere-typography > span {
+  display: block;
+  width: max-content;
+  max-width: none;
+  will-change: transform;
+  animation: vxWordDriftOne 34s ease-in-out infinite alternate;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(2) {
+  animation-name: vxWordDriftTwo;
+  animation-duration: 42s;
+  animation-direction: alternate-reverse;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(3) {
+  animation-name: vxWordDriftThree;
+  animation-duration: 38s;
+  animation-delay: -11s;
+}
+@keyframes vxWordDriftOne {
+  from { transform: translate3d(-2.4vw, 0, 0); }
+  to { transform: translate3d(2.8vw, -8px, 0); }
+}
+@keyframes vxWordDriftTwo {
+  from { transform: translate3d(2.2vw, 5px, 0); }
+  to { transform: translate3d(-2.6vw, -7px, 0); }
+}
+@keyframes vxWordDriftThree {
+  from { transform: translate3d(-1.8vw, -4px, 0); }
+  to { transform: translate3d(3vw, 6px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .vx-atmosphere-typography > span {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* VELTRIX — visible kinetic watermark motion.
+   Explicitly requested workspace decoration: override reduced-motion's
+   global .01ms duration only for these three background text lines. */
+.workspace-shell .vx-atmosphere-typography > span:nth-child(1) {
+  animation: vxWordDriftOne 30s ease-in-out infinite alternate !important;
+  animation-duration: 30s !important;
+  animation-iteration-count: infinite !important;
+  animation-play-state: running !important;
+  will-change: transform;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(2) {
+  animation: vxWordDriftTwo 36s ease-in-out infinite alternate !important;
+  animation-duration: 36s !important;
+  animation-iteration-count: infinite !important;
+  animation-play-state: running !important;
+  will-change: transform;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(3) {
+  animation: vxWordDriftThree 33s ease-in-out infinite alternate !important;
+  animation-duration: 33s !important;
+  animation-iteration-count: infinite !important;
+  animation-play-state: running !important;
+  will-change: transform;
+}
+
+@keyframes vxWordDriftOne {
+  0% { transform: translate3d(-10vw, 0, 0); }
+  50% { transform: translate3d(0, -9px, 0); }
+  100% { transform: translate3d(10vw, 3px, 0); }
+}
+@keyframes vxWordDriftTwo {
+  0% { transform: translate3d(9vw, 4px, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+  100% { transform: translate3d(-9vw, -3px, 0); }
+}
+@keyframes vxWordDriftThree {
+  0% { transform: translate3d(-7vw, -3px, 0); }
+  50% { transform: translate3d(2vw, 7px, 0); }
+  100% { transform: translate3d(11vw, -5px, 0); }
+}
+
+/* Keep these low-key watermark lines moving slowly even when the OS asks
+   for reduced motion; all other interface motion still respects that setting. */
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(1) {
+    animation-duration: 44s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(2) {
+    animation-duration: 48s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(3) {
+    animation-duration: 46s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+/* =========================================================
+   VELTRIX MONOCHROME EDITION
+   White workspace surfaces with black / graphite motion.
+   Applied only to the signed-in workspace.
+   ========================================================= */
+.workspace-shell {
+  --vx-bg: #f7f7f5 !important;
+  --vx-panel: #ffffff !important;
+  --vx-panel-raised: #f1f1ee !important;
+  --vx-border: rgba(17, 17, 17, .13) !important;
+  --vx-ink: #111111 !important;
+  --vx-muted: #565656 !important;
+  --vx-soft: #777777 !important;
+  --vx-accent: #111111 !important;
+  color: #111111 !important;
+  background: #f7f7f5 !important;
+  background-image: none !important;
+}
+.workspace-shell .vx-workspace-ambient {
+  background: none !important;
+  opacity: 0 !important;
+}
+.workspace-shell .vx-workspace-atmosphere {
+  background: transparent !important;
+}
+.workspace-shell .vx-workspace-atmosphere::after {
+  opacity: .10 !important;
+  background-image:
+    linear-gradient(rgba(0,0,0,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,0,0,.055) 1px, transparent 1px) !important;
+}
+
+/* Navigation and workspace header */
+.workspace-shell .vx-workspace-nav {
+  color: #111 !important;
+  background: rgba(255,255,255,.96) !important;
+  border-bottom: 1px solid rgba(0,0,0,.13) !important;
+  box-shadow: 0 4px 22px rgba(0,0,0,.035) !important;
+  backdrop-filter: blur(18px);
+}
+.workspace-shell .vx-brand,
+.workspace-shell .vx-brand > span:not(.vx-brand-mark) { color: #111 !important; }
+.workspace-shell .vx-brand small { color: #666 !important; border-color: #d5d5d2 !important; }
+.workspace-shell .vx-workspace-tabs button { color: #555 !important; background: transparent !important; }
+.workspace-shell .vx-workspace-tabs button:hover,
+.workspace-shell .vx-workspace-tabs button.active {
+  color: #000 !important;
+  background: rgba(0,0,0,.045) !important;
+  box-shadow: inset 0 -2px 0 #111 !important;
+}
+.workspace-shell .vx-workspace-tabs .vx-tab-indicator {
+  background: #111 !important;
+  box-shadow: none !important;
+}
+.workspace-shell .vx-workspace-user { color: #333 !important; }
+.workspace-shell .vx-user-avatar {
+  color: #fff !important;
+  background: #111 !important;
+  border-color: #111 !important;
+}
+.workspace-shell .vx-signout {
+  color: #222 !important;
+  background: #fff !important;
+  border-color: rgba(0,0,0,.2) !important;
+}
+.workspace-shell .vx-signout:hover { color: #fff !important; background: #111 !important; border-color: #111 !important; }
+.workspace-shell .workspace-main,
+.workspace-shell .workspace-topbar,
+.workspace-shell .workspace-content { background: transparent !important; }
+.workspace-shell .workspace-topbar {
+  border-bottom: 1px solid rgba(0,0,0,.12) !important;
+  backdrop-filter: blur(16px);
+}
+.workspace-shell .topbar-breadcrumb,
+.workspace-shell .topbar-breadcrumb span:first-child,
+.workspace-shell .topbar-breadcrumb strong,
+.workspace-shell .topbar-subtitle { color: #333 !important; }
+.workspace-shell .command-trigger,
+.workspace-shell .icon-button,
+.workspace-shell .connection-pill,
+.workspace-shell .preview-pill {
+  color: #333 !important;
+  background: #fff !important;
+  border-color: rgba(0,0,0,.17) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .command-trigger:hover,
+.workspace-shell .icon-button:hover { color: #fff !important; background: #111 !important; border-color: #111 !important; }
+.workspace-shell .connection-dot { background: #111 !important; box-shadow: 0 0 0 2px rgba(0,0,0,.08) !important; }
+
+/* Main content, typography, cards and panels */
+.workspace-shell .workspace-content,
+.workspace-shell .workspace-page,
+.workspace-shell .vx-tab-content { color: #111 !important; }
+.workspace-shell .page-heading h1,
+.workspace-shell .page-heading h2,
+.workspace-shell .page-heading h3,
+.workspace-shell .surface-panel h1,
+.workspace-shell .surface-panel h2,
+.workspace-shell .surface-panel h3,
+.workspace-shell .surface-panel h4,
+.workspace-shell .metric-card h1,
+.workspace-shell .metric-card h2,
+.workspace-shell .metric-card h3,
+.workspace-shell #dashboard-view-root h1,
+.workspace-shell #dashboard-view-root h2,
+.workspace-shell #competitors-view-root h1,
+.workspace-shell #competitors-view-root h2,
+.workspace-shell #signals-view-root h1,
+.workspace-shell #signals-view-root h2,
+.workspace-shell #battlecards-view-root h1,
+.workspace-shell #battlecards-view-root h2,
+.workspace-shell #live-feed-view-root h1,
+.workspace-shell #live-feed-view-root h2,
+.workspace-shell #settings-view-root h1,
+.workspace-shell #settings-view-root h2 {
+  color: #111 !important;
+  text-shadow: none !important;
+}
+.workspace-shell .page-heading p,
+.workspace-shell .surface-panel p,
+.workspace-shell .metric-detail,
+.workspace-shell .muted-copy,
+.workspace-shell .small-muted,
+.workspace-shell .field-help,
+.workspace-shell .activity-row p,
+.workspace-shell .signal-item p,
+.workspace-shell .competitor-list-item p,
+.workspace-shell .battlecard-list-item p,
+.workspace-shell .activity-row small,
+.workspace-shell .signal-item small,
+.workspace-shell .competitor-list-item small,
+.workspace-shell .battlecard-list-item small {
+  color: #555 !important;
+}
+.workspace-shell .eyebrow,
+.workspace-shell .field-label,
+.workspace-shell .surface-panel label,
+.workspace-shell .panel-heading p { color: #444 !important; }
+.workspace-shell .surface-panel,
+.workspace-shell .metric-card,
+.workspace-shell .runtime-card,
+.workspace-shell .secret-row,
+.workspace-shell .research-result,
+.workspace-shell .glass-panel {
+  color: #111 !important;
+  background: #fff !important;
+  border: 1px solid rgba(0,0,0,.13) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.045) !important;
+}
+.workspace-shell .surface-panel:hover,
+.workspace-shell .metric-card:hover { box-shadow: 0 10px 30px rgba(0,0,0,.065) !important; }
+.workspace-shell .metric-top,
+.workspace-shell .metric-label { color: #555 !important; }
+.workspace-shell .metric-value,
+.workspace-shell .metric-card strong { color: #080808 !important; }
+.workspace-shell .metric-icon,
+.workspace-shell .feature-icon,
+.workspace-shell .signal-type-icon,
+.workspace-shell .empty-state-icon,
+.workspace-shell .integration-icon,
+.workspace-shell .runtime-model-icon {
+  color: #111 !important;
+  background: #f0f0ed !important;
+  border-color: rgba(0,0,0,.14) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .surface-panel svg,
+.workspace-shell .metric-card svg { color: inherit; }
+.workspace-shell .status-badge,
+.workspace-shell .tag-pill,
+.workspace-shell .badge {
+  color: #222 !important;
+  background: #f1f1ee !important;
+  border: 1px solid rgba(0,0,0,.15) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .status-blue,
+.workspace-shell .status-green,
+.workspace-shell .status-violet,
+.workspace-shell .status-amber,
+.workspace-shell .status-muted,
+.workspace-shell .status-red {
+  color: #222 !important;
+  background: #f1f1ee !important;
+  border-color: rgba(0,0,0,.15) !important;
+}
+
+/* Inputs, saved records and expanded detail surfaces */
+.workspace-shell input,
+.workspace-shell select,
+.workspace-shell textarea,
+.workspace-shell .workspace-input,
+.workspace-shell input.workspace-input,
+.workspace-shell textarea.workspace-input,
+.workspace-shell .search-field input {
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
+  caret-color: #111 !important;
+  background: #fff !important;
+  border: 1px solid rgba(0,0,0,.22) !important;
+  box-shadow: none !important;
+  color-scheme: light !important;
+}
+.workspace-shell input::placeholder,
+.workspace-shell textarea::placeholder,
+.workspace-shell .workspace-input::placeholder {
+  color: #777 !important;
+  -webkit-text-fill-color: #777 !important;
+  opacity: 1 !important;
+}
+.workspace-shell input:focus,
+.workspace-shell select:focus,
+.workspace-shell textarea:focus,
+.workspace-shell .workspace-input:focus {
+  border-color: #111 !important;
+  outline: 2px solid rgba(0,0,0,.09) !important;
+  outline-offset: 1px !important;
+}
+.workspace-shell input:-webkit-autofill,
+.workspace-shell input:-webkit-autofill:hover,
+.workspace-shell input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #111 !important;
+  box-shadow: 0 0 0 1000px #fff inset !important;
+}
+.workspace-shell .rounded-xl.border,
+.workspace-shell .rounded-2xl.border,
+.workspace-shell .signal-item,
+.workspace-shell .signal-item-expanded,
+.workspace-shell .activity-row,
+.workspace-shell .integration-row,
+.workspace-shell .competitor-list-item,
+.workspace-shell .battlecard-list-item,
+.workspace-shell .detail-list-row,
+.workspace-shell .timeline-item,
+.workspace-shell .result-evidence,
+.workspace-shell .reasoning-box,
+.workspace-shell .objection-card,
+.workspace-shell .evidence-row,
+.workspace-shell .recommendation-row,
+.workspace-shell #competitors-view-root form.rounded-xl,
+.workspace-shell #competitors-view-root .rounded-xl.border,
+.workspace-shell #competitors-view-root div[class*="bg-slate-950"] {
+  color: #222 !important;
+  background: #f7f7f5 !important;
+  border-color: rgba(0,0,0,.13) !important;
+}
+.workspace-shell .competitor-monogram,
+.workspace-shell .profile-big-monogram,
+.workspace-shell .battlecard-avatar,
+.workspace-shell .person-avatar {
+  color: #fff !important;
+  background: #111 !important;
+  border-color: #111 !important;
+}
+.workspace-shell .signal-item strong,
+.workspace-shell .activity-row strong,
+.workspace-shell .integration-row strong,
+.workspace-shell .competitor-list-item strong,
+.workspace-shell .battlecard-list-item strong,
+.workspace-shell .detail-strong,
+.workspace-shell .signal-main strong,
+.workspace-shell .profile-identity h2 { color: #111 !important; }
+.workspace-shell .signal-value,
+.workspace-shell .signal-kpi strong,
+.workspace-shell .competitor-score { color: #111 !important; }
+
+/* Neutral alerts, warnings, empty states and footer */
+.workspace-shell .data-source-note,
+.workspace-shell .inline-warning,
+.workspace-shell .inline-error,
+.workspace-shell .inline-success,
+.workspace-shell .small-warning {
+  color: #333 !important;
+  background: #f0f0ed !important;
+  border: 1px solid rgba(0,0,0,.15) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .inline-error { background: #f4eeee !important; }
+.workspace-shell .inline-success { background: #efefec !important; }
+.workspace-shell .data-source-note svg,
+.workspace-shell .inline-warning svg { color: #111 !important; }
+.workspace-shell .empty-state h3,
+.workspace-shell .empty-state p { color: #333 !important; }
+.workspace-shell .workspace-footer { color: #666 !important; border-color: rgba(0,0,0,.14) !important; }
+.workspace-shell .workspace-footer svg { color: #111 !important; }
+
+/* Monochrome black / graphite motion: orbit, mandala and moving words. */
+.workspace-shell .vx-atmosphere-orbit,
+.workspace-shell .vx-atmosphere-mandala { filter: grayscale(1) !important; }
+.workspace-shell .vx-orbit-core {
+  background: radial-gradient(circle at 34% 29%, #ffffff 0%, #bdbdbd 12%, #5a5a5a 38%, #191919 73%, #080808 100%) !important;
+  border: 1px solid rgba(0,0,0,.45) !important;
+  box-shadow: 0 0 18px rgba(0,0,0,.16), inset 0 0 14px rgba(255,255,255,.18) !important;
+}
+.workspace-shell .vx-orbit-ring,
+.workspace-shell .vx-atmosphere-mandala i,
+.workspace-shell .vx-atmosphere-mandala b {
+  border-color: rgba(0,0,0,.22) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .vx-atmosphere-mandala {
+  opacity: .24 !important;
+  background:
+    repeating-conic-gradient(from 6deg, rgba(0,0,0,.16) 0deg .45deg, transparent .55deg 13deg),
+    radial-gradient(circle, transparent 0 18%, rgba(0,0,0,.14) 18.2% 18.6%, transparent 18.9% 31%, rgba(0,0,0,.12) 31.2% 31.6%, transparent 31.9% 48%, rgba(0,0,0,.12) 48.2% 48.6%, transparent 49% 65%, rgba(0,0,0,.13) 65.2% 65.6%, transparent 66%) !important;
+}
+.workspace-shell .vx-orbit-satellite {
+  background: #111 !important;
+  box-shadow: 0 0 7px rgba(0,0,0,.22), 0 0 15px rgba(0,0,0,.10) !important;
+}
+.workspace-shell .vx-atmosphere-typography {
+  color: rgba(0,0,0,.13) !important;
+  text-shadow: none !important;
+}
+.workspace-shell .vx-workspace-section-marker {
+  background: linear-gradient(90deg, #111, rgba(0,0,0,.22), transparent) !important;
+}
+.workspace-shell .vx-workspace-content .page-heading h1,
+.workspace-shell .workspace-content .page-heading h1 { text-shadow: none !important; }
+
+/* Black controls and neutral charts; no blue/teal accents in the workspace. */
+.workspace-shell .primary-button,
+.workspace-shell button.primary-button,
+.workspace-shell #dashboard-view-root button[type="submit"],
+.workspace-shell .vx-auth-submit {
+  color: #fff !important;
+  background: #111 !important;
+  border-color: #111 !important;
+  box-shadow: none !important;
+}
+.workspace-shell .primary-button:hover,
+.workspace-shell button.primary-button:hover,
+.workspace-shell #dashboard-view-root button[type="submit"]:hover {
+  color: #111 !important;
+  background: #fff !important;
+  border-color: #111 !important;
+}
+.workspace-shell .secondary-button,
+.workspace-shell .text-action {
+  color: #111 !important;
+  background: #fff !important;
+  border-color: rgba(0,0,0,.2) !important;
+}
+.workspace-shell .secondary-button:hover,
+.workspace-shell .text-action:hover { color: #fff !important; background: #111 !important; border-color: #111 !important; }
+.workspace-shell .recharts-wrapper { filter: grayscale(1) contrast(1.04) !important; }
+.workspace-shell .recharts-cartesian-grid line { stroke: rgba(0,0,0,.12) !important; }
+.workspace-shell .recharts-text { fill: #555 !important; }
+.workspace-shell .recharts-tooltip-wrapper { filter: grayscale(1) !important; }
+.workspace-shell table { color: #222 !important; }
+.workspace-shell th { color: #333 !important; }
+.workspace-shell td { color: #444 !important; }
+.workspace-shell tr { border-color: rgba(0,0,0,.12) !important; }
+.workspace-shell .command-overlay { background: rgba(0,0,0,.38) !important; }
+.workspace-shell .command-dialog { color: #111 !important; background: #fff !important; border-color: rgba(0,0,0,.18) !important; box-shadow: 0 24px 70px rgba(0,0,0,.18) !important; }
+.workspace-shell .command-input-row,
+.workspace-shell .command-input-row input,
+.workspace-shell .command-item,
+.workspace-shell .command-caption,
+.workspace-shell .command-help { color: #222 !important; }
+.workspace-shell .command-input-row { border-color: rgba(0,0,0,.14) !important; }
+.workspace-shell .command-item:hover { color: #000 !important; background: #f0f0ed !important; }
+.workspace-shell .command-icon { color: #111 !important; background: #f2f2ef !important; border-color: rgba(0,0,0,.12) !important; }
+.workspace-shell .command-divider { border-color: rgba(0,0,0,.12) !important; }
+.workspace-shell .vx-workspace-tabs button:focus-visible { outline-color: #111 !important; }
+
+@media (max-width: 760px) {
+  .workspace-shell .vx-workspace-nav { background: rgba(255,255,255,.97) !important; }
+  .workspace-shell .workspace-content { background: transparent !important; }
+}
+
+/* VELTRIX — clearer monochrome workspace motion
+   Stronger ink contrast and more noticeable, slow background movement.
+   No flashes, sweeps, page transitions, or card entrance animations are added. */
+.workspace-shell .vx-workspace-atmosphere {
+  z-index: 0 !important;
+}
+.workspace-shell .vx-workspace-atmosphere::after {
+  opacity: .19 !important;
+  background-image:
+    linear-gradient(rgba(0,0,0,.085) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,0,0,.085) 1px, transparent 1px) !important;
+  background-size: 76px 76px !important;
+}
+
+/* The orbital geometry stays grayscale, with more legible graphite paths. */
+.workspace-shell .vx-atmosphere-orbit {
+  opacity: .94 !important;
+  filter: grayscale(1) contrast(1.08) !important;
+}
+.workspace-shell .vx-orbit-core {
+  width: 56px !important;
+  height: 56px !important;
+  background: radial-gradient(circle at 32% 26%, #ffffff 0%, #d5d5d5 12%, #777777 34%, #292929 68%, #080808 100%) !important;
+  border: 1px solid rgba(0,0,0,.62) !important;
+  box-shadow: 0 0 24px rgba(0,0,0,.20), 0 0 58px rgba(0,0,0,.085), inset 0 0 16px rgba(255,255,255,.22) !important;
+}
+.workspace-shell .vx-orbit-ring,
+.workspace-shell .vx-orbit-ring-one,
+.workspace-shell .vx-orbit-ring-two,
+.workspace-shell .vx-orbit-ring-three {
+  border-color: rgba(0,0,0,.34) !important;
+  box-shadow: 0 0 12px rgba(0,0,0,.045) !important;
+}
+.workspace-shell .vx-orbit-ring::after {
+  background: #111111 !important;
+  box-shadow: 0 0 7px rgba(0,0,0,.26), 0 0 15px rgba(0,0,0,.12) !important;
+}
+.workspace-shell .vx-orbit-satellite {
+  background: #111111 !important;
+  box-shadow: 0 0 7px rgba(0,0,0,.26), 0 0 16px rgba(0,0,0,.12) !important;
+}
+
+/* Make the radial rosette readable against white without overpowering content. */
+.workspace-shell .vx-atmosphere-mandala {
+  opacity: .48 !important;
+  background:
+    repeating-conic-gradient(from 6deg, rgba(0,0,0,.28) 0deg .55deg, transparent .72deg 13deg),
+    radial-gradient(circle, transparent 0 18%, rgba(0,0,0,.24) 18.2% 18.65%, transparent 18.95% 31%, rgba(0,0,0,.21) 31.2% 31.65%, transparent 31.95% 48%, rgba(0,0,0,.22) 48.2% 48.65%, transparent 49% 65%, rgba(0,0,0,.23) 65.2% 65.65%, transparent 66%) !important;
+}
+.workspace-shell .vx-atmosphere-mandala i,
+.workspace-shell .vx-atmosphere-mandala b {
+  border-color: rgba(0,0,0,.30) !important;
+}
+
+/* Moving background words: clearer graphite and wider travel distance. */
+.workspace-shell .vx-atmosphere-typography {
+  color: rgba(0,0,0,.23) !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 86%, transparent 100%) !important;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(1) {
+  animation: vxWordDriftOne 24s ease-in-out infinite alternate !important;
+  animation-duration: 24s !important;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(2) {
+  animation: vxWordDriftTwo 28s ease-in-out infinite alternate-reverse !important;
+  animation-duration: 28s !important;
+}
+.workspace-shell .vx-atmosphere-typography > span:nth-child(3) {
+  animation: vxWordDriftThree 26s ease-in-out infinite alternate !important;
+  animation-duration: 26s !important;
+}
+@keyframes vxWordDriftOne {
+  0% { transform: translate3d(-15vw, 0, 0); }
+  50% { transform: translate3d(0, -12px, 0); }
+  100% { transform: translate3d(15vw, 5px, 0); }
+}
+@keyframes vxWordDriftTwo {
+  0% { transform: translate3d(13vw, 7px, 0); }
+  50% { transform: translate3d(0, -11px, 0); }
+  100% { transform: translate3d(-14vw, -5px, 0); }
+}
+@keyframes vxWordDriftThree {
+  0% { transform: translate3d(-11vw, -5px, 0); }
+  50% { transform: translate3d(3vw, 10px, 0); }
+  100% { transform: translate3d(16vw, -7px, 0); }
+}
+
+/* On narrow screens keep the moving typography visible but contained. */
+@media (max-width: 760px) {
+  .workspace-shell .vx-atmosphere-typography {
+    color: rgba(0,0,0,.19) !important;
+    font-size: 12px !important;
+  }
+  .workspace-shell .vx-atmosphere-mandala {
+    opacity: .38 !important;
+  }
+  .workspace-shell .vx-atmosphere-orbit {
+    opacity: .78 !important;
+  }
+}
+
+/* Respect an explicit reduced-motion setting for the geometric orbit and rosette;
+   the user-requested watermark text remains slow and continuous. */
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell .vx-orbit-core,
+  .workspace-shell .vx-orbit-ring,
+  .workspace-shell .vx-atmosphere-mandala {
+    animation: none !important;
+  }
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(1) {
+    animation-duration: 44s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(2) {
+    animation-duration: 48s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .workspace-shell .vx-atmosphere-typography > span:nth-child(3) {
+    animation-duration: 46s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+
+/* VELTRIX wordmark — restore strong ink contrast and premium 15px typography. */
+.workspace-shell .vx-workspace-nav .vx-brand {
+  color: #111111 !important;
+  font-family: "Space Grotesk", "Inter", sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: .11em !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand > span:not(.vx-brand-mark) {
+  color: #111111 !important;
+  font-family: "Space Grotesk", "Inter", sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: .11em !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand small {
+  color: #5b5b56 !important;
+  font-family: "IBM Plex Mono", "DM Mono", monospace !important;
+  font-size: 9px !important;
+  font-weight: 500 !important;
+  letter-spacing: .13em !important;
+  opacity: 1 !important;
+  border-left-color: #d0d0ca !important;
+}
+
+/* VELTRIX ANALYTICS — premium monochrome chart palette */
+.workspace-shell .recharts-wrapper {
+  filter: none !important;
+}
+.workspace-shell .chart-wrap .recharts-bar-rectangle path.recharts-rectangle[fill="#5b9dff"],
+.workspace-shell .chart-wrap .recharts-bar-rectangle path[fill="#5b9dff"] {
+  fill: #111111 !important;
+}
+.workspace-shell .chart-wrap .recharts-bar-rectangle path.recharts-rectangle[fill="#8b7dff"],
+.workspace-shell .chart-wrap .recharts-bar-rectangle path[fill="#8b7dff"] {
+  fill: #858585 !important;
+}
+.workspace-shell .chart-legend {
+  color: #555555 !important;
+}
+.workspace-shell .chart-legend .legend-blue {
+  background: #111111 !important;
+}
+.workspace-shell .chart-legend .legend-violet {
+  background: #858585 !important;
+}
+.workspace-shell .recharts-text {
+  fill: #4a4a4a !important;
+}
+.workspace-shell .recharts-cartesian-grid line {
+  stroke: rgba(0, 0, 0, .11) !important;
+}
+.workspace-shell .recharts-cartesian-axis-line,
+.workspace-shell .recharts-cartesian-axis-tick-line {
+  stroke: rgba(0, 0, 0, .22) !important;
+}
+.workspace-shell .recharts-tooltip-wrapper {
+  filter: none !important;
+}
+.workspace-shell .recharts-default-tooltip {
+  color: #111111 !important;
+  border: 1px solid #d6d6d0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .09) !important;
+}
+.workspace-shell .recharts-tooltip-label,
+.workspace-shell .recharts-tooltip-item,
+.workspace-shell .recharts-tooltip-item-name,
+.workspace-shell .recharts-tooltip-item-value {
+  color: #222222 !important;
+}
+
+/* VELTRIX GLOBAL READABILITY PASS — consistent high-contrast monochrome text. */
+.workspace-shell {
+  color: #171717 !important;
+  color-scheme: light !important;
+}
+.workspace-shell :where(h1,h2,h3,h4,h5,h6,p,span,small,label,li,strong,b,em,td,th,dt,dd,summary,legend,figcaption,blockquote,code) {
+  color: #292929 !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+.workspace-shell :where(h1,h2,h3,h4,h5,h6) {
+  color: #080808 !important;
+  font-weight: 700 !important;
+}
+.workspace-shell :where(p,li,td,dd,blockquote) {
+  color: #333333 !important;
+  line-height: 1.65;
+}
+.workspace-shell :where(small,.small-muted,.muted-copy,.field-help,.metric-detail,.activity-row small,.signal-item small,.competitor-list-item small,.battlecard-list-item small) {
+  color: #555555 !important;
+}
+.workspace-shell :where(.eyebrow,.field-label,.command-caption,th) {
+  color: #444444 !important;
+  opacity: 1 !important;
+}
+.workspace-shell :where(.page-heading p,.panel-heading p,.topbar-subtitle,.topbar-breadcrumb,.workspace-footer,.chart-legend) {
+  color: #444444 !important;
+  opacity: 1 !important;
+}
+.workspace-shell :where(.metric-top,.metric-label,.status-badge,.tag-pill,.badge) {
+  color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell :where(.signal-item,.activity-row,.integration-row,.competitor-list-item,.battlecard-list-item,.detail-list-row,.timeline-item) {
+  color: #292929 !important;
+}
+.workspace-shell :where(.signal-item p,.activity-row p,.integration-row p,.competitor-list-item p,.battlecard-list-item p) {
+  color: #3f3f3f !important;
+}
+.workspace-shell :where(.signal-item strong,.activity-row strong,.integration-row strong,.competitor-list-item strong,.battlecard-list-item strong,.detail-strong,.signal-main strong,.profile-identity h2) {
+  color: #111111 !important;
+}
+.workspace-shell :where(.empty-state h3,.empty-state p,.result-evidence,.result-evidence div,.research-result p,.research-result h3) {
+  color: #292929 !important;
+}
+
+/* Neutralize faint Tailwind utility colours that persisted in a few tab components. */
+.workspace-shell [class*="text-white"],
+.workspace-shell [class*="text-slate-"],
+.workspace-shell [class*="text-zinc-"],
+.workspace-shell [class*="text-gray-"],
+.workspace-shell [class*="text-neutral-"],
+.workspace-shell [class*="text-stone-"],
+.workspace-shell [class*="text-blue-"],
+.workspace-shell [class*="text-indigo-"],
+.workspace-shell [class*="text-violet-"],
+.workspace-shell [class*="text-cyan-"],
+.workspace-shell [class*="text-sky-"],
+.workspace-shell [class*="text-emerald-"],
+.workspace-shell [class*="text-green-"],
+.workspace-shell [class*="text-amber-"],
+.workspace-shell [class*="text-red-"],
+.workspace-shell [class*="text-purple-"] {
+  color: #303030 !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: #303030 !important;
+}
+.workspace-shell :where(.page-heading h1,.page-heading h2,.page-heading h3,.panel-heading h2,.panel-heading h3,.metric-value,.metric-card strong,.profile-identity h2,.signal-value,.signal-kpi strong,.competitor-score) {
+  color: #080808 !important;
+  -webkit-text-fill-color: #080808 !important;
+}
+
+/* Inputs and selectable controls: readable text, caret and placeholders. */
+.workspace-shell input,
+.workspace-shell select,
+.workspace-shell textarea,
+.workspace-shell .workspace-input,
+.workspace-shell .search-field input {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  opacity: 1 !important;
+}
+.workspace-shell input::placeholder,
+.workspace-shell textarea::placeholder,
+.workspace-shell .workspace-input::placeholder {
+  color: #696969 !important;
+  -webkit-text-fill-color: #696969 !important;
+  opacity: 1 !important;
+}
+.workspace-shell :where(button,a,[role="button"]) {
+  opacity: 1 !important;
+}
+.workspace-shell .vx-workspace-tabs button,
+.workspace-shell .vx-workspace-tabs button span,
+.workspace-shell .vx-workspace-user,
+.workspace-shell .vx-user-name,
+.workspace-shell .command-trigger,
+.workspace-shell .connection-pill,
+.workspace-shell .preview-pill {
+  color: #222222 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .vx-user-avatar,
+.workspace-shell .competitor-monogram,
+.workspace-shell .battlecard-avatar,
+.workspace-shell .profile-big-monogram,
+.workspace-shell .person-avatar,
+.workspace-shell .primary-button,
+.workspace-shell button.primary-button,
+.workspace-shell #dashboard-view-root button[type="submit"] {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+.workspace-shell .vx-brand-mark,
+.workspace-shell .vx-brand-mark svg { color: #ffffff !important; }
+.workspace-shell .status-badge,
+.workspace-shell .tag-pill,
+.workspace-shell .badge {
+  color: #222222 !important;
+  -webkit-text-fill-color: #222222 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .inline-warning,
+.workspace-shell .inline-warning :where(span,p,strong),
+.workspace-shell .small-warning { color: #5b430e !important; }
+.workspace-shell .inline-error,
+.workspace-shell .inline-error :where(span,p,strong) { color: #8b2020 !important; }
+.workspace-shell .inline-success,
+.workspace-shell .inline-success :where(span,p,strong) { color: #205c3a !important; }
+.workspace-shell .data-source-note,
+.workspace-shell .data-source-note :where(span,p,strong) { color: #55431e !important; }
+
+/* Settings, integration health, API labels and tabular content. */
+.workspace-shell :where(table,thead,tbody,tr,th,td) { color: #292929 !important; }
+.workspace-shell :where(.integration-row,.secret-row,.runtime-card,.setup-steps,.setup-steps li,.profile-metric,.profile-metrics,.profile-topline) {
+  color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell :where(.integration-row strong,.secret-row strong,.runtime-card strong,.setup-steps strong) {
+  color: #111111 !important;
+}
+.workspace-shell :where(.integration-row p,.secret-row p,.runtime-card p,.setup-steps p) {
+  color: #444444 !important;
+}
+.workspace-shell :where(.workspace-footer,.workspace-footer span,.workspace-footer svg) {
+  color: #555555 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .workspace-footer svg { color: #111111 !important; }
+.workspace-shell .recharts-text { fill: #444444 !important; }
+.workspace-shell .recharts-tooltip-label,
+.workspace-shell .recharts-tooltip-item,
+.workspace-shell .recharts-tooltip-item-name,
+.workspace-shell .recharts-tooltip-item-value { color: #222222 !important; }
+
+/* Preserve the monochrome animated watermark: it is decorative, not interface copy. */
+.workspace-shell .vx-atmosphere-typography,
+.workspace-shell .vx-atmosphere-typography > span {
+  color: rgba(0,0,0,.22) !important;
+  -webkit-text-fill-color: rgba(0,0,0,.22) !important;
+  opacity: 1 !important;
+}
+
+
+/* VELTRIX custom ECG wordmark: the pulse runs from the V through to the X. */
+.workspace-shell .vx-workspace-nav .vx-brand {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  color: #111111 !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand > .vx-brand-mark,
+.workspace-shell .vx-workspace-nav .vx-brand > span:not(.vx-brand-mark) {
+  display: none !important;
+}
+.workspace-shell .vx-workspace-nav .vx-brand::before {
+  content: "";
+  display: block;
+  flex: 0 0 134px;
+  width: 134px;
+  height: 38px;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20134%2038%22%20width%3D%22134%22%20height%3D%2238%22%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22%23111111%22%20stroke-width%3D%222.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%3Cpath%20d%3D%22M3.5%207%20L13.5%2031%20L23.5%207%22%2F%3E%0A%3Cpath%20d%3D%22M23.5%207%20H32%20L37%2012%20L43%200.8%20L49%2020.5%20L55%207%20H108%22%2F%3E%0A%3Cpath%20d%3D%22M108%207%20L127%2031%20M108%2031%20L127%207%22%2F%3E%0A%3C%2Fg%3E%0A%3Ctext%20x%3D%2236%22%20y%3D%2230%22%20fill%3D%22%23111111%22%20font-family%3D%22Space%20Grotesk%2C%20Arial%2C%20sans-serif%22%20font-size%3D%2215%22%20font-weight%3D%22700%22%20letter-spacing%3D%221.6%22%3EELTRI%3C%2Ftext%3E%0A%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+.workspace-shell .vx-workspace-nav .vx-brand small {
+  margin-left: 0 !important;
+  padding-left: 12px !important;
+  color: #555555 !important;
+  border-left: 1px solid #cfcfc9 !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+/* Use the same integrated mark on the brief application-loading screen. */
+.vx-loading > .vx-loading-mark,
+.vx-loading > span {
+  display: none !important;
+}
+.vx-loading::before {
+  content: "";
+  display: block;
+  width: 134px;
+  height: 38px;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20134%2038%22%20width%3D%22134%22%20height%3D%2238%22%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22%23111111%22%20stroke-width%3D%222.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%3Cpath%20d%3D%22M3.5%207%20L13.5%2031%20L23.5%207%22%2F%3E%0A%3Cpath%20d%3D%22M23.5%207%20H32%20L37%2012%20L43%200.8%20L49%2020.5%20L55%207%20H108%22%2F%3E%0A%3Cpath%20d%3D%22M108%207%20L127%2031%20M108%2031%20L127%207%22%2F%3E%0A%3C%2Fg%3E%0A%3Ctext%20x%3D%2236%22%20y%3D%2230%22%20fill%3D%22%23111111%22%20font-family%3D%22Space%20Grotesk%2C%20Arial%2C%20sans-serif%22%20font-size%3D%2215%22%20font-weight%3D%22700%22%20letter-spacing%3D%221.6%22%3EELTRI%3C%2Ftext%3E%0A%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+@media (max-width: 760px) {
+  .workspace-shell .vx-workspace-nav .vx-brand::before {
+    flex-basis: 118px;
+    width: 118px;
+    height: 34px;
+  }
+  .workspace-shell .vx-workspace-nav .vx-brand small {
+    padding-left: 8px !important;
+    font-size: 8px !important;
+  }
+}
+
+/* FINAL LOGO CORRECTION — no square icon; ECG line forms VELTRIX itself. */
+.workspace-shell .vx-workspace-nav a.vx-brand {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  color: #111111 !important;
+  text-decoration: none !important;
+}
+.workspace-shell .vx-workspace-nav a.vx-brand > .vx-brand-mark {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+.workspace-shell .vx-workspace-nav a.vx-brand > span:not(.vx-brand-mark) {
+  display: none !important;
+}
+.workspace-shell .vx-workspace-nav a.vx-brand::before {
+  content: "" !important;
+  display: block !important;
+  flex: 0 0 112px !important;
+  width: 112px !important;
+  height: 36px !important;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20112%2036%22%20width%3D%22112%22%20height%3D%2236%22%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22%23111111%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%3Cpath%20d%3D%22M3%206%20L12%2029%20L21%206%22%2F%3E%0A%3Cpath%20d%3D%22M21%206%20H28%20L33%2011%20L38%201%20L44%2021%20L50%206%20H84%22%2F%3E%0A%3Cpath%20d%3D%22M84%206%20L104%2029%20M84%2029%20L104%206%22%2F%3E%0A%3C%2Fg%3E%0A%3Ctext%20x%3D%2228%22%20y%3D%2229%22%20fill%3D%22%23111111%22%20font-family%3D%22Inter%2CArial%2Csans-serif%22%20font-size%3D%2215%22%20font-weight%3D%22700%22%20letter-spacing%3D%221.25%22%3EELTRI%3C%2Ftext%3E%0A%3C%2Fsvg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: left center !important;
+  background-size: 112px 36px !important;
+}
+.workspace-shell .vx-workspace-nav a.vx-brand small {
+  display: inline-block !important;
+  margin: 0 0 0 2px !important;
+  padding: 0 0 0 12px !important;
+  border-left: 1px solid #d0d0ca !important;
+  color: #555555 !important;
+  font-family: "IBM Plex Mono", "DM Mono", monospace !important;
+  font-size: 9px !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  letter-spacing: .13em !important;
+  opacity: 1 !important;
+}
+.vx-loading > .vx-loading-mark,
+.vx-loading > span { display: none !important; }
+.vx-loading::before {
+  content: "" !important;
+  display: block !important;
+  width: 112px !important;
+  height: 36px !important;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20112%2036%22%20width%3D%22112%22%20height%3D%2236%22%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22%23111111%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%3Cpath%20d%3D%22M3%206%20L12%2029%20L21%206%22%2F%3E%0A%3Cpath%20d%3D%22M21%206%20H28%20L33%2011%20L38%201%20L44%2021%20L50%206%20H84%22%2F%3E%0A%3Cpath%20d%3D%22M84%206%20L104%2029%20M84%2029%20L104%206%22%2F%3E%0A%3C%2Fg%3E%0A%3Ctext%20x%3D%2228%22%20y%3D%2229%22%20fill%3D%22%23111111%22%20font-family%3D%22Inter%2CArial%2Csans-serif%22%20font-size%3D%2215%22%20font-weight%3D%22700%22%20letter-spacing%3D%221.25%22%3EELTRI%3C%2Ftext%3E%0A%3C%2Fsvg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 112px 36px !important;
+}
+@media (max-width: 760px) {
+  .workspace-shell .vx-workspace-nav a.vx-brand::before {
+    flex-basis: 104px !important;
+    width: 104px !important;
+    height: 34px !important;
+    background-size: 104px 34px !important;
+  }
+  .workspace-shell .vx-workspace-nav a.vx-brand small {
+    padding-left: 8px !important;
+    font-size: 8px !important;
+  }
+}
+
+/* VELTRIX AUTHENTICATION LOADER — ECG trace writes the wordmark right-to-left. */
+.vx-auth-loading-screen {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  overflow: hidden;
+  background: #f4f4f1;
+  color: #111111;
+}
+.vx-auth-loading-wordmark {
+  display: block;
+  width: min(440px, 86vw);
+  height: auto;
+  overflow: visible;
+}
+.vx-auth-loading-name {
+  fill: #111111;
+  font-family: "Space Grotesk", "Inter", Arial, sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: 5px;
+}
+.vx-auth-loading-word-reveal {
+  transform: translateX(440px);
+  animation: vxAuthNameWriteRTL 4s cubic-bezier(.22,.78,.22,1) forwards;
+}
+.vx-auth-loading-trace {
+  fill: none;
+  stroke: #111111;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 600;
+  stroke-dashoffset: 600;
+  animation: vxAuthTraceRightToLeft 4s cubic-bezier(.22,.78,.22,1) forwards;
+}
+.vx-auth-loading-caption {
+  margin-top: 2px;
+  color: #666660;
+  font-family: "IBM Plex Mono", "DM Mono", monospace;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: .19em;
+  text-align: center;
+}
+.vx-auth-loading-rule {
+  width: 116px;
+  height: 1px;
+  overflow: hidden;
+  background: #d4d4ce;
+}
+.vx-auth-loading-rule span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: #111111;
+  transform: translateX(0);
+  animation: vxAuthLoaderProgress 4s cubic-bezier(.22,.78,.22,1) forwards;
+}
+@keyframes vxAuthNameWriteRTL {
+  from { transform: translateX(440px); }
+  to { transform: translateX(0); }
+}
+@keyframes vxAuthTraceRightToLeft {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes vxAuthLoaderProgress {
+  from { transform: translateX(0); }
+  to { transform: translateX(210%); }
+}
+@media (max-width: 520px) {
+  .vx-auth-loading-wordmark { width: 88vw; }
+  .vx-auth-loading-name { font-size: 43px; letter-spacing: 4px; }
+  .vx-auth-loading-caption { max-width: 88vw; font-size: 8px; letter-spacing: .14em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-auth-loading-word-reveal,
+  .vx-auth-loading-trace,
+  .vx-auth-loading-rule span {
+    animation: none !important;
+  }
+  .vx-auth-loading-word-reveal { transform: translateX(0); }
+  .vx-auth-loading-trace { stroke-dashoffset: 0; }
+  .vx-auth-loading-rule span { transform: translateX(210%); }
+}
+
+/* VELTRIX FULL-PAGE AUTH LOADER — full-width monochrome ECG and wordmark. */
+.vx-auth-loading-screen {
+  position: fixed !important;
+  z-index: 2147483000 !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  min-width: 100vw !important;
+  height: 100vh !important;
+  min-height: 100svh !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  padding: clamp(22px, 4vw, 72px) !important;
+  background: #f5f5f2 !important;
+  color: #090909 !important;
+}
+.vx-auth-loading-composition {
+  width: min(96vw, 1680px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: clamp(20px, 3.6vh, 48px) !important;
+  margin: 0 auto !important;
+}
+.vx-auth-loading-ecg {
+  display: block !important;
+  width: 100% !important;
+  max-width: 1680px !important;
+  height: auto !important;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
+}
+.vx-auth-loading-ecg-base {
+  fill: none !important;
+  stroke: #c3c3bd !important;
+  stroke-width: 4.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  vector-effect: non-scaling-stroke;
+}
+.vx-auth-loading-ecg-active {
+  fill: none !important;
+  stroke: #080808 !important;
+  stroke-width: 5.5 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  stroke-dasharray: 210 790 !important;
+  stroke-dashoffset: 0 !important;
+  vector-effect: non-scaling-stroke;
+  animation: vxAuthEcgTravel 4s linear infinite !important;
+  will-change: stroke-dashoffset;
+}
+.vx-auth-loading-name {
+  display: block !important;
+  margin: 0 !important;
+  color: #080808 !important;
+  font-family: "Space Grotesk", "Inter", Arial, sans-serif !important;
+  font-size: clamp(54px, 8.2vw, 132px) !important;
+  font-weight: 700 !important;
+  line-height: .9 !important;
+  letter-spacing: .145em !important;
+  text-align: center !important;
+  text-indent: .145em !important;
+  white-space: nowrap !important;
+}
+.vx-auth-loading-caption {
+  margin: 5px 0 0 !important;
+  color: #575750 !important;
+  font-family: "IBM Plex Mono", "DM Mono", monospace !important;
+  font-size: clamp(9px, .85vw, 13px) !important;
+  font-weight: 500 !important;
+  letter-spacing: .22em !important;
+  line-height: 1.6 !important;
+  text-align: center !important;
+}
+.vx-auth-loading-rule {
+  position: relative !important;
+  width: clamp(150px, 24vw, 320px) !important;
+  height: 2px !important;
+  overflow: hidden !important;
+  background: #d0d0ca !important;
+}
+.vx-auth-loading-rule span {
+  display: block !important;
+  width: 34% !important;
+  height: 100% !important;
+  background: #080808 !important;
+  transform: translateX(-110%);
+  animation: vxAuthLoaderOrbit 4s linear infinite !important;
+  will-change: transform;
+}
+@keyframes vxAuthEcgTravel {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -1000; }
+}
+@keyframes vxAuthLoaderOrbit {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(310%); }
+}
+@media (max-width: 760px) {
+  .vx-auth-loading-screen { padding: 22px 12px !important; }
+  .vx-auth-loading-composition { width: 98vw !important; gap: clamp(18px, 3vh, 30px) !important; }
+  .vx-auth-loading-ecg { width: 100% !important; }
+  .vx-auth-loading-name { font-size: clamp(44px, 12vw, 76px) !important; letter-spacing: .105em !important; text-indent: .105em !important; }
+  .vx-auth-loading-caption { max-width: 92vw; font-size: 8px !important; letter-spacing: .13em !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* This loading trace intentionally remains animated; it is the live wait indicator. */
+  .vx-auth-loading-screen .vx-auth-loading-ecg-active {
+    animation: vxAuthEcgTravel 4s linear infinite !important;
+  }
+  .vx-auth-loading-screen .vx-auth-loading-rule span {
+    animation: vxAuthLoaderOrbit 4s linear infinite !important;
+  }
+}
+
+/* VELTRIX AUTH LOADER — minimal ECG-only screen; remove all wordmark/caption UI. */
+.vx-auth-loading-screen .vx-auth-loading-composition {
+  width: 100vw !important;
+  max-width: none !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.vx-auth-loading-screen .vx-auth-loading-ecg {
+  width: 100vw !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: 56vh !important;
+}
+.vx-auth-loading-screen .vx-auth-loading-name,
+.vx-auth-loading-screen .vx-auth-loading-caption,
+.vx-auth-loading-screen .vx-auth-loading-rule {
+  display: none !important;
+}

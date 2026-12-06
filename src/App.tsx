@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { Activity, Command, LayoutDashboard, Users, Zap, Layers3, Radio, Settings, RefreshCw, Search, ArrowRight, Database, LogOut, ArrowUpRight } from 'lucide-react';
+import { Activity, Command, LayoutDashboard, Users, Zap, Layers3, Radio, Settings, RefreshCw, Search, ArrowRight, Database, LogOut } from 'lucide-react';
 import { SignalProvider, useSignal } from './context/SignalContext';
 import { AuthPage, AuthUser } from './components/AuthPage';
 import { VeltrixLanding } from './components/VeltrixLanding';
@@ -33,6 +33,17 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
 
+  // Start each workspace tab at the top of the document.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [currentTab]);
+
+  useEffect(() => {
+    // Each workspace tab starts at the top; the document is the single scroll container.
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [currentTab]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -60,16 +71,33 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
 
   return (
     <div className="workspace-shell">
-      <motion.div className="vx-workspace-ambient" aria-hidden="true" animate={{opacity:[.45,.8,.45],scale:[1,1.08,1]}} transition={{duration:16,repeat:Infinity,ease:"easeInOut"}} />
+      <div className="vx-workspace-atmosphere" aria-hidden="true">
+        <div className="vx-atmosphere-typography">
+          <span>V E L T R I X · SIGNAL · INTELLIGENCE</span>
+          <span>0 1 · DATA · INSIGHT · 0 1 · MARKET</span>
+          <span>STRATEGY · SIGNALS · DISCOVERY · VELOCITY</span>
+        </div>
+        <div className="vx-atmosphere-mandala"><i /><b /></div>
+        <div className="vx-atmosphere-orbit">
+          <div className="vx-orbit-core" />
+          <span className="vx-orbit-ring vx-orbit-ring-one" />
+          <span className="vx-orbit-ring vx-orbit-ring-two" />
+          <span className="vx-orbit-ring vx-orbit-ring-three" />
+          <span className="vx-orbit-satellite vx-orbit-satellite-one" />
+          <span className="vx-orbit-satellite vx-orbit-satellite-two" />
+          <span className="vx-orbit-satellite vx-orbit-satellite-three" />
+        </div>
+      </div>
+      <div className="vx-workspace-ambient" aria-hidden="true" />
       <header className="vx-workspace-nav">
         <a className="vx-brand" href="#" onClick={event => { event.preventDefault(); setCurrentTab('dashboard'); }} aria-label="VELTRIX workspace">
-          <span className="vx-brand-mark"><Activity size={18} /></span><span>VELTRIX</span>
+          <span className="vx-brand-mark"><Activity size={19} strokeWidth={2.2} /></span><span>VELTRIX</span>
           <small>WORKSPACE</small>
         </a>
         <nav className="vx-workspace-tabs" aria-label="Workspace navigation">
           {tabs.map(tab => <button key={tab.id} className={currentTab === tab.id ? 'active' : ''} onClick={() => setCurrentTab(tab.id)}>
             {tab.icon}<span>{tab.shortLabel}</span>
-            {currentTab === tab.id ? <motion.i className="vx-tab-indicator" layoutId="vx-workspace-tab-indicator" transition={{type:"spring",stiffness:440,damping:34}} /> : null}
+            {currentTab === tab.id ? <i className="vx-tab-indicator" /> : null}
           </button>)}
         </nav>
         <div className="vx-workspace-user">
@@ -95,13 +123,11 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
           </div>
         </header>
         <div className="workspace-content">
-          <motion.div className="vx-workspace-section-marker" key={currentTab} initial={{scaleX:0,opacity:0}} animate={{scaleX:1,opacity:1}} transition={{duration:.55,ease:[.22,1,.36,1]}} />
+          <div className="vx-workspace-section-marker" />
           {!apiHealthy ? <div className="inline-warning">Workspace API is unavailable. Refresh to retry; previously loaded records remain visible.</div> : null}
-          <AnimatePresence mode="wait">
-            <motion.div key={currentTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.24 }}>
-              <Suspense fallback={<div className="surface-panel workspace-loading"><span className="loading-orbit" /><strong>Preparing your workspace</strong><p>Loading market intelligence…</p></div>}>{renderPage()}</Suspense>
-            </motion.div>
-          </AnimatePresence>
+          <div key={currentTab} className="vx-tab-content">
+            <Suspense fallback={<div className="surface-panel workspace-loading"><span className="loading-orbit" /><strong>Preparing your workspace</strong><p>Loading market intelligence…</p></div>}>{renderPage()}</Suspense>
+          </div>
           <div className="workspace-footer">
             <span><Activity size={12} /> VELTRIX <span className="footer-divider">/</span> {user.email}</span>
             <span>{lastUpdatedAt ? 'Last synced ' + new Date(lastUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Syncing workspace'}</span>
@@ -186,7 +212,7 @@ export default function App() {
   };
 
   const currentView = viewMode === 'loading'
-    ? <div className="vx-loading"><motion.span className="vx-loading-mark" animate={{rotate:[0,90,180,270,360]}} transition={{duration:12,repeat:Infinity,ease:"linear"}}><Activity size={20} /></motion.span><span>VELTRIX</span><i /></div>
+    ? <div className="vx-loading"><span className="vx-loading-mark"><Activity size={21} strokeWidth={2.1} /></span><span>VELTRIX</span><i /></div>
     : viewMode === 'login'
       ? <AuthPage onAuthenticated={authenticated} onBack={backToLanding} />
       : viewMode === 'console' && authUser

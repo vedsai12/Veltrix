@@ -5,8 +5,12 @@ import { isIP } from 'node:net';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import { neon } from '@neondatabase/serverless';
+import dotenv from 'dotenv';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { Competitor, BuyingSignal, IntelligenceLog, BattleCard, RealtimeFeedEvent } from './src/types';
+
+// Load local development settings without replacing variables provided by Vercel or the host.
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
 
 // Declare initial internal state
 let competitors: Competitor[] = [
@@ -483,6 +487,7 @@ async function generateResearchWithFallback(ai: GoogleGenAI, prompt: string) {
 type DatabaseQuery = ReturnType<typeof neon>;
 let databaseClient: DatabaseQuery | null = null;
 let databaseSchemaPromise: Promise<void> | null = null;
+let legacyOwnershipMigrationComplete = false;
 
 function databaseConnectionString(): string | undefined {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
@@ -556,12 +561,26 @@ async function getDatabase(): Promise<DatabaseQuery> {
       )`;
       await sql`CREATE INDEX IF NOT EXISTS sf_sessions_expiry_idx ON sf_sessions(expires_at)`;
 
+      // Add account ownership to all persistent workspace records.
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+
+      // The original schema made website globally unique. A company may now be
+      // saved independently by different accounts, so uniqueness is per owner.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_website_key`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_owner_website_idx ON sf_competitors(owner_user_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(owner_user_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(owner_user_id, analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_owner_analyzed_idx ON sf_competitor_snapshots(owner_user_id, analyzed_at DESC)`;
+
     })().catch(error => {
       databaseSchemaPromise = null;
       throw error;
     });
   }
   await databaseSchemaPromise;
+  await migrateLegacyOwnershipIfUnambiguous(databaseClient);
   return databaseClient;
 }
 
@@ -828,6 +847,39 @@ async function getRequestUser(req: any) {
   return row ? { id: row.id as string, email: row.email as string, fullName: row.full_name as string } : null;
 }
 
+// Existing records predate account isolation. Claim them only when exactly one
+// account exists; with multiple accounts, leave ownership unresolved rather
+// than exposing one account's historical data to another.
+async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
+  if (legacyOwnershipMigrationComplete) return;
+  const users = await sql`SELECT id FROM sf_users ORDER BY created_at ASC LIMIT 2` as any[];
+  if (users.length === 0) return;
+  if (users.length === 1) {
+    const ownerId = String(users[0].id);
+    await sql`UPDATE sf_competitors SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
+    await sql`UPDATE sf_research_reports SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
+    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
+  } else {
+    console.warn('VELTRIX legacy records have no owner and were not auto-assigned because multiple accounts exist. Review ownership before making historical records visible.');
+  }
+  legacyOwnershipMigrationComplete = true;
+}
+
+async function requireApiUser(req: any, res: any): Promise<{ id: string; email: string; fullName: string } | null> {
+  try {
+    const user = await getRequestUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in to access the VELTRIX workspace.', code: 'AUTH_REQUIRED' });
+      return null;
+    }
+    return user;
+  } catch (error: any) {
+    console.error('VELTRIX route authentication failed:', { message: error?.message, code: error?.code });
+    res.status(error?.status || 500).json({ error: 'Could not verify workspace access.' });
+    return null;
+  }
+}
+
 export async function createApp() {
   const app = express();
   const PORT = 3000;
@@ -915,6 +967,8 @@ export async function createApp() {
 
 
   app.post('/api/agent/live-research', async (req, res) => {
+    const user = await requireApiUser(req, res);
+    if (!user) return;
     const now = Date.now();
     const forwarded = req.headers['x-forwarded-for'];
     const clientAddress = String(Array.isArray(forwarded) ? forwarded[0] : forwarded || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
@@ -962,9 +1016,9 @@ export async function createApp() {
           const db = await getDatabase();
           const companyWebsite = new URL(page.url).origin.toLowerCase();
           const competitorRows = (await db`
-            INSERT INTO sf_competitors (id, name, website, industry, profile)
-            VALUES (${randomUUID()}, ${report.company}, ${companyWebsite}, '', ${JSON.stringify({ summary: report.summary, title: report.title, description: report.description })}::jsonb)
-            ON CONFLICT (website) DO UPDATE SET
+            INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, profile)
+            VALUES (${randomUUID()}, ${user.id}, ${report.company}, ${companyWebsite}, '', ${JSON.stringify({ summary: report.summary, title: report.title, description: report.description })}::jsonb)
+            ON CONFLICT (owner_user_id, website) DO UPDATE SET
               name = EXCLUDED.name,
               profile = sf_competitors.profile || EXCLUDED.profile,
               updated_at = now()
@@ -974,9 +1028,9 @@ export async function createApp() {
           const reportId = randomUUID();
           await db`
             INSERT INTO sf_research_reports
-              (id, competitor_id, company, url, title, description, summary, signals, strengths, risks, evidence, source, model, analyzed_at)
+              (id, owner_user_id, competitor_id, company, url, title, description, summary, signals, strengths, risks, evidence, source, model, analyzed_at)
             VALUES (
-              ${reportId}, ${competitorId || null}, ${report.company}, ${report.url},
+              ${reportId}, ${user.id}, ${competitorId || null}, ${report.company}, ${report.url},
               ${report.title}, ${report.description}, ${report.summary},
               ${JSON.stringify(report.signals)}::jsonb, ${JSON.stringify(report.strengths)}::jsonb,
               ${JSON.stringify(report.risks)}::jsonb, ${JSON.stringify(report.evidence)}::jsonb,
@@ -1135,6 +1189,8 @@ export async function createApp() {
   });
 
   app.post('/api/brightdata/research', async (req, res) => {
+    const user = await requireApiUser(req, res);
+    if (!user) return;
     const now = Date.now();
     const forwarded = req.headers['x-forwarded-for'];
     const clientAddress = String(Array.isArray(forwarded) ? forwarded[0] : forwarded || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
@@ -1218,9 +1274,9 @@ export async function createApp() {
       };
       const db = await getDatabase();
       const competitorRows = (await db`
-        INSERT INTO sf_competitors (id, name, website, industry, profile)
-        VALUES (${randomUUID()}, ${name}, ${website}, '', ${JSON.stringify({ positioning: snapshot.positioning })}::jsonb)
-        ON CONFLICT (website) DO UPDATE SET
+        INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, profile)
+        VALUES (${randomUUID()}, ${user.id}, ${name}, ${website}, '', ${JSON.stringify({ positioning: snapshot.positioning })}::jsonb)
+        ON CONFLICT (owner_user_id, website) DO UPDATE SET
           name = EXCLUDED.name,
           profile = sf_competitors.profile || EXCLUDED.profile,
           updated_at = now()
@@ -1230,7 +1286,7 @@ export async function createApp() {
       if (!competitorId) throw new Error('Could not create or load the saved competitor record.');
       const previousRows = (await db`
         SELECT snapshot FROM sf_competitor_snapshots
-        WHERE competitor_id = ${competitorId}
+        WHERE competitor_id = ${competitorId} AND owner_user_id = ${user.id}
         ORDER BY analyzed_at DESC
         LIMIT 1
       `) as any[];
@@ -1241,9 +1297,9 @@ export async function createApp() {
       const sourcePages = pages.map(page => ({ kind: page.kind, url: page.url, title: page.title }));
       await db`
         INSERT INTO sf_competitor_snapshots
-          (id, competitor_id, company, website, summary, snapshot, changes, source_pages, snapshot_hash, analyzed_at)
+          (id, owner_user_id, competitor_id, company, website, summary, snapshot, changes, source_pages, snapshot_hash, analyzed_at)
         VALUES (
-          ${snapshotId}, ${competitorId}, ${name}, ${website},
+          ${snapshotId}, ${user.id}, ${competitorId}, ${name}, ${website},
           ${typeof parsed.summary === 'string' ? parsed.summary.slice(0, 1800) : 'Multi-page competitor scan completed.'},
           ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(changes)}::jsonb,
           ${JSON.stringify(sourcePages)}::jsonb, ${snapshotHash}, now()
@@ -1275,12 +1331,13 @@ export async function createApp() {
     }
   });
 
-  app.get('/api/competitor-scans', async (_req, res) => {
+  app.get('/api/competitor-scans', async (req: any, res) => {
     try {
       const db = await getDatabase();
       const rows = (await db`
         SELECT id, competitor_id, company, website, summary, snapshot, changes, source_pages, analyzed_at
         FROM sf_competitor_snapshots
+        WHERE owner_user_id = ${req.veltrixUser.id}
         ORDER BY analyzed_at DESC
         LIMIT 100
       `) as any[];
@@ -1319,13 +1376,14 @@ export async function createApp() {
 
 
   // Persistent workspace: saved competitors and source-backed research history.
-  app.get('/api/saved-competitors', async (_req, res) => {
+  app.get('/api/saved-competitors', async (req: any, res) => {
     try {
       const db = await getDatabase();
       const rows = (await db`
         SELECT c.id, c.name, c.website, c.industry, c.notes, c.created_at, c.updated_at,
-          (SELECT COUNT(*)::int FROM sf_research_reports r WHERE r.competitor_id = c.id) AS report_count
+          (SELECT COUNT(*)::int FROM sf_research_reports r WHERE r.competitor_id = c.id AND r.owner_user_id = ${req.veltrixUser.id}) AS report_count
         FROM sf_competitors c
+        WHERE c.owner_user_id = ${req.veltrixUser.id}
         ORDER BY c.updated_at DESC
         LIMIT 200
       `) as any[];
@@ -1336,7 +1394,7 @@ export async function createApp() {
     }
   });
 
-  app.post('/api/saved-competitors', async (req, res) => {
+  app.post('/api/saved-competitors', async (req: any, res) => {
     try {
       const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 160) : '';
       if (!name) return res.status(400).json({ error: 'Company name is required.' });
@@ -1345,9 +1403,9 @@ export async function createApp() {
       const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 4000) : '';
       const db = await getDatabase();
       const rows = (await db`
-        INSERT INTO sf_competitors (id, name, website, industry, notes)
-        VALUES (${randomUUID()}, ${name}, ${website}, ${industry}, ${notes})
-        ON CONFLICT (website) DO UPDATE SET
+        INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, notes)
+        VALUES (${randomUUID()}, ${req.veltrixUser.id}, ${name}, ${website}, ${industry}, ${notes})
+        ON CONFLICT (owner_user_id, website) DO UPDATE SET
           name = EXCLUDED.name,
           industry = EXCLUDED.industry,
           notes = EXCLUDED.notes,
@@ -1360,7 +1418,7 @@ export async function createApp() {
     }
   });
 
-  app.patch('/api/saved-competitors/:id', async (req, res) => {
+  app.patch('/api/saved-competitors/:id', async (req: any, res) => {
     try {
       const id = String(req.params.id || '').slice(0, 80);
       const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 160) : null;
@@ -1376,7 +1434,7 @@ export async function createApp() {
           industry = COALESCE(${industry}, industry),
           notes = COALESCE(${notes}, notes),
           updated_at = now()
-        WHERE id = ${id}
+        WHERE id = ${id} AND owner_user_id = ${req.veltrixUser.id}
         RETURNING id, name, website, industry, notes, created_at, updated_at
       `) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Saved competitor not found.' });
@@ -1386,10 +1444,10 @@ export async function createApp() {
     }
   });
 
-  app.delete('/api/saved-competitors/:id', async (req, res) => {
+  app.delete('/api/saved-competitors/:id', async (req: any, res) => {
     try {
       const db = await getDatabase();
-      const rows = (await db`DELETE FROM sf_competitors WHERE id = ${String(req.params.id || '').slice(0, 80)} RETURNING id`) as any[];
+      const rows = (await db`DELETE FROM sf_competitors WHERE id = ${String(req.params.id || '').slice(0, 80)} AND owner_user_id = ${req.veltrixUser.id} RETURNING id`) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Saved competitor not found.' });
       res.json({ success: true, id: rows[0].id });
     } catch (error: any) {
@@ -1397,13 +1455,14 @@ export async function createApp() {
     }
   });
 
-  app.get('/api/research-reports', async (_req, res) => {
+  app.get('/api/research-reports', async (req: any, res) => {
     try {
       const db = await getDatabase();
       const rows = (await db`
         SELECT id, competitor_id, company, url, title, description, summary,
           signals, strengths, risks, evidence, source, model, analyzed_at
         FROM sf_research_reports
+        WHERE owner_user_id = ${req.veltrixUser.id}
         ORDER BY analyzed_at DESC
         LIMIT 100
       `) as any[];
@@ -1414,10 +1473,10 @@ export async function createApp() {
     }
   });
 
-  app.delete('/api/research-reports/:id', async (req, res) => {
+  app.delete('/api/research-reports/:id', async (req: any, res) => {
     try {
       const db = await getDatabase();
-      const rows = (await db`DELETE FROM sf_research_reports WHERE id = ${String(req.params.id || '').slice(0, 80)} RETURNING id`) as any[];
+      const rows = (await db`DELETE FROM sf_research_reports WHERE id = ${String(req.params.id || '').slice(0, 80)} AND owner_user_id = ${req.veltrixUser.id} RETURNING id`) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Research report not found.' });
       res.json({ success: true, id: rows[0].id });
     } catch (error: any) {
