@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Building2, Check, Copy, Crown, Mail, Pencil, RefreshCw, Search, Shield, Trash2, UserCheck, UserMinus, Users, X } from 'lucide-react';
+import { Activity, ArrowUpRight, Building2, Check, Code2, Copy, Cpu, Crown, Database, Globe2, KeyRound, LockKeyhole, Mail, Pencil, Radio, RefreshCw, Search, Settings, Shield, ShieldCheck, Trash2, UserCheck, UserMinus, Users, X } from 'lucide-react';
 
 type PlatformUser = {
   id: string;
@@ -58,11 +58,130 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const dateLabel = (value: string) => value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
+type PlatformStatus = {
+  environment: string;
+  dataSource: string;
+  ai: { provider: string; configured: boolean; model: string };
+  database: { configured: boolean; mode: string };
+  authentication: { enabled: boolean; provider?: string };
+  integrations: {
+    brightData: { connected: boolean; product?: string; apiKeyConfigured?: boolean; datasetIdConfigured?: boolean };
+    livePageResearch: { available: boolean };
+  };
+};
+
+const PlatformSettings: React.FC = () => {
+  const [status, setStatus] = useState<PlatformStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await api<PlatformStatus>('/api/admin/platform-status');
+      setStatus(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load platform configuration.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const copyVariableName = async (name: string) => {
+    try {
+      await navigator.clipboard.writeText(name);
+      setCopied(name);
+    } catch {
+      setError('Clipboard access is unavailable. Select and copy the variable name manually.');
+    }
+  };
+
+  const statusBadge = (ready: boolean, readyText = 'Configured', missingText = 'Needs attention') => (
+    <span className={`status-badge ${ready ? 'status-green' : 'status-amber'}`}>{ready ? readyText : missingText}</span>
+  );
+
+  const variableRow = (name: string, description: string) => (
+    <div className="secret-row" key={name}>
+      <div><KeyRound size={15} /><div><code>{name}</code><small className="block mt-1 text-slate-500">{description}</small></div></div>
+      <button className="secondary-button" onClick={() => void copyVariableName(name)}>{copied === name ? <Check size={13} /> : <Copy size={13} />}{copied === name ? 'Copied' : 'Copy name'}</button>
+    </div>
+  );
+
+  return <section className="vx-admin-platform">
+    <div className="vx-admin-heading">
+      <div><div className="vx-admin-kicker"><ShieldCheck size={13}/> SUPER ADMIN / PRIVATE</div><h2>Platform configuration</h2><p>Infrastructure health, provider setup and deployment diagnostics. Secret values are never displayed here.</p></div>
+      <button className="vx-admin-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'vx-admin-spin' : ''}/> Refresh status</button>
+    </div>
+    {error ? <div className="vx-admin-alert vx-admin-alert-error">{error}</div> : null}
+    {loading && !status ? <div className="vx-admin-empty">Loading private platform diagnostics…</div> : null}
+    {status ? <>
+      <div className="settings-grid">
+        <div className="space-y-4">
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>Integration health</h2><p>Server-reported configuration. Only readiness status is shown, never credential values.</p></div></div>
+            <div className="integration-list">
+              <div className="integration-row"><div className="integration-icon"><Cpu size={17}/></div><div className="min-w-0 flex-1"><strong>Google Gemini</strong><p>{status.ai.provider} · {status.ai.model}</p></div><div className="integration-status">{statusBadge(status.ai.configured)}</div></div>
+              <div className="integration-row"><div className="integration-icon"><Database size={17}/></div><div className="min-w-0 flex-1"><strong>Neon Postgres</strong><p>{status.database.mode}</p></div><div className="integration-status">{statusBadge(status.database.configured,'Connected','Not connected')}</div></div>
+              <div className="integration-row"><div className="integration-icon"><LockKeyhole size={17}/></div><div className="min-w-0 flex-1"><strong>Authentication and workspace isolation</strong><p>{status.authentication.provider || 'Server-side sessions and organization-scoped access'}</p></div><div className="integration-status">{statusBadge(status.authentication.enabled,'Enabled','Disabled')}</div></div>
+              <div className="integration-row"><div className="integration-icon"><Globe2 size={17}/></div><div className="min-w-0 flex-1"><strong>Bright Data Fetch API</strong><p>{status.integrations.brightData.product || 'Public-page data retrieval'}</p></div><div className="integration-status">{statusBadge(status.integrations.brightData.connected)}</div></div>
+              <div className="integration-row"><div className="integration-icon"><Radio size={17}/></div><div className="min-w-0 flex-1"><strong>Public-page research</strong><p>On-demand retrieval and AI synthesis</p></div><div className="integration-status">{statusBadge(status.integrations.livePageResearch.available,'Available','Unavailable')}</div></div>
+            </div>
+          </section>
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>AI research runtime</h2><p>Model selection and provider credentials are controlled server-side.</p></div></div>
+            <div className="runtime-card"><div className="runtime-model-icon"><Activity size={20}/></div><div><div className="field-label">ACTIVE MODEL</div><strong>{status.ai.model}</strong><small>{status.ai.provider} · server-side credential</small></div>{statusBadge(status.ai.configured,'Ready','Awaiting key')}</div>
+          </section>
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>Persistent storage</h2><p>Research history and client workspace records are stored in the connected database.</p></div>{statusBadge(status.database.configured,'Connected','Not configured')}</div>
+            <div className="integration-row"><div className="integration-icon"><Database size={17}/></div><div className="min-w-0 flex-1"><strong>Neon Postgres</strong><p>{status.database.mode}. Database credentials remain in Vercel and are not sent to client browsers.</p></div></div>
+            <a className="inline-link" href="https://vercel.com/marketplace/neon" target="_blank" rel="noreferrer">Neon integration <ArrowUpRight size={13}/></a>
+          </section>
+        </div>
+        <div className="space-y-4">
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>Provider credentials</h2><p>These are environment-variable names only. Add or rotate secret values in Vercel Project Settings.</p></div></div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2"><strong className="text-xs text-slate-200">Bright Data Fetch API</strong>{statusBadge(status.integrations.brightData.connected)}</div>
+              {variableRow('BRIGHT_DATA_API_KEY', status.integrations.brightData.apiKeyConfigured ? 'API key is configured on the server.' : 'API key is not configured.')}
+              {variableRow('BRIGHT_DATA_FETCH_DATASET_ID', status.integrations.brightData.datasetIdConfigured ? 'Dataset ID is configured.' : 'Dataset ID is not configured.')}
+              <a className="inline-link" href="https://brightdata.com/products/fetch-api" target="_blank" rel="noreferrer">Bright Data Fetch API setup <ArrowUpRight size={13}/></a>
+              <div className="border-t border-slate-800 pt-3"><strong className="text-xs text-slate-200">Google Gemini</strong></div>
+              {variableRow('GEMINI_API_KEY', status.ai.configured ? 'AI provider key is configured on the server.' : 'Add the key to the appropriate Vercel environments.')}
+            </div>
+          </section>
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>Deployment environment</h2><p>Runtime information for the currently served deployment.</p></div><span className="status-badge status-blue">{status.environment}</span></div>
+            <div className="integration-row"><div className="integration-icon"><Code2 size={17}/></div><div className="min-w-0 flex-1"><strong>Data source</strong><p>{status.dataSource}</p></div></div>
+            <ol className="setup-steps"><li><span>1</span>Manage environment variables in Vercel Project Settings.</li><li><span>2</span>Keep credentials server-side; never add a VITE_ prefix to secrets.</li><li><span>3</span>Redeploy the target environment after changing a variable.</li></ol>
+            <a className="inline-link" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Open Vercel dashboard <ArrowUpRight size={13}/></a>
+          </section>
+          <section className="surface-panel">
+            <div className="panel-heading"><div><h2>Production readiness</h2><p>Remaining work before broader customer onboarding.</p></div></div>
+            <div className="readiness-list">
+              <div><Database size={15}/><span>Persistent database</span>{statusBadge(status.database.configured,'Connected','Pending')}</div>
+              <div><Globe2 size={15}/><span>Bright Data Fetch API</span>{statusBadge(status.integrations.brightData.connected,'Connected','Pending')}</div>
+              <div><LockKeyhole size={15}/><span>Authentication and workspace isolation</span>{statusBadge(status.authentication.enabled,'Enabled','Pending')}</div>
+              <div><Radio size={15}/><span>Durable jobs and event delivery</span>{statusBadge(false,'Ready','Pending')}</div>
+              <div><Shield size={15}/><span>Rate limits, audit logs and monitoring</span>{statusBadge(false,'Ready','Pending')}</div>
+              <div><Code2 size={15}/><span>Automated integration and browser tests</span>{statusBadge(false,'Ready','Pending')}</div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div className="inline-warning"><LockKeyhole size={14}/> Private diagnostics · Environment: {status.environment} · Secrets are stored in Vercel and are never returned by this page.</div>
+    </> : null}
+  </section>;
+};
+
 export const AdminDashboard: React.FC = () => {
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [stats, setStats] = useState({ users: 0, organizations: 0, suspended: 0 });
-  const [section, setSection] = useState<'users' | 'workspaces'>('users');
+  const [section, setSection] = useState<'users' | 'workspaces' | 'platform'>('users');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -160,10 +279,11 @@ export const AdminDashboard: React.FC = () => {
       <div className="vx-admin-switch">
         <button className={section === 'users' ? 'active' : ''} onClick={() => setSection('users')}><Users size={14}/> Accounts</button>
         <button className={section === 'workspaces' ? 'active' : ''} onClick={() => setSection('workspaces')}><Building2 size={14}/> Workspaces</button>
+        <button className={section === 'platform' ? 'active' : ''} onClick={() => setSection('platform')}><Settings size={14}/> Platform</button>
       </div>
-      <label className="vx-admin-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={section === 'users' ? 'Search name, email or company' : 'Search workspaces'}/></label>
+      {section !== 'platform' ? <label className="vx-admin-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={section === 'users' ? 'Search name, email or company' : 'Search workspaces'}/></label> : <span className="vx-admin-kicker"><LockKeyhole size={13}/> PRIVATE CONFIGURATION</span>}
     </div>
-    {loading ? <div className="vx-admin-empty">Loading administration data…</div> : section === 'users' ? (
+    {section === 'platform' ? <PlatformSettings /> : loading ? <div className="vx-admin-empty">Loading administration data…</div> : section === 'users' ? (
       <div className="vx-admin-table-wrap"><table className="vx-admin-table"><thead><tr><th>ACCOUNT</th><th>CLIENT WORKSPACE</th><th>ROLE</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
         <tbody>{filteredUsers.map(user => <tr key={user.id}>
           <td><strong>{user.fullName}</strong><small>{user.email}</small></td>
