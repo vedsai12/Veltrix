@@ -45,13 +45,13 @@ export const DashboardView: React.FC<{ onNavTab: (tab: string) => void }> = ({ o
       <Metric label="Sample pipeline" value={money(pipeline)} detail="Illustrative opportunity value" icon={<Activity size={17} />} tone="green" />
     </div>
     <div className="dashboard-grid dashboard-grid-main">
-      <Panel title="Run public-page research" description="Analyze a public company page with Gemini. When Neon Postgres is connected, successful reports are saved to your workspace automatically.">
+      <Panel title="Run public-page research" description="Analyze a public company page. When persistent workspace storage is available, successful reports are saved automatically.">
         <form onSubmit={submit} className="research-form">
           <label className="field-label" htmlFor="dash-company">Company or brand</label><input id="dash-company" className="workspace-input" value={company} onChange={event => setCompany(event.target.value)} placeholder="e.g. Linear" required />
           <label className="field-label mt-3" htmlFor="dash-website">Public website URL</label><input id="dash-website" className="workspace-input" value={website} onChange={event => setWebsite(event.target.value)} placeholder="https://linear.app" required />
           <div className="flex flex-wrap items-center justify-between gap-3 mt-4"><span className="muted-copy"><ShieldCheck size={13} /> Public URL · Evidence-led analysis</span><button className="primary-button" type="submit" disabled={researching || !status?.ai?.configured}>{researching ? <><RefreshCw size={14} className="spin" /> Analyzing</> : <><Radar size={15} /> Run research <ArrowUpRight size={14} /></>}</button></div>
-          {!status?.ai?.configured ? <div className="inline-warning mt-4">Add GEMINI_API_KEY to the Vercel project environment to enable AI synthesis.</div> : null}
-          {researchError ? <div className="inline-error mt-4" role="alert">{researchError}</div> : null}{!status?.database?.configured ? <div className="inline-warning mt-4">Connect Neon Postgres in Vercel to save reports and competitor records across sessions.</div> : null}
+          {!status?.ai?.configured ? <div className="inline-warning mt-4">AI research is currently unavailable. Contact your workspace administrator.</div> : null}
+          {researchError ? <div className="inline-error mt-4" role="alert">{researchError}</div> : null}{!status?.database?.configured ? <div className="inline-warning mt-4">Persistent workspace storage is currently unavailable. Contact your workspace administrator.</div> : null}
         </form>
         {latestResearch ? <div className="research-result"><div className="result-topline"><Badge tone="green">Retrieved + analyzed</Badge><Badge tone={latestResearch.persisted ? "green" : "amber"}>{latestResearch.persisted ? "Saved to workspace" : "Session only"}</Badge><span>{new Date(latestResearch.analyzedAt).toLocaleString()}</span></div><h3>{latestResearch.company}</h3><p>{latestResearch.summary}</p><div className="result-evidence"><strong>Evidence extracted</strong>{latestResearch.evidence.slice(0, 3).map((item, index) => <div key={index}>“{item}”</div>)}</div><External href={latestResearch.url}>Open source page</External></div> : null}
       </Panel>
@@ -98,7 +98,7 @@ const SavedCompetitorsPanel: React.FC = () => {
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete competitor.'); }
     finally { setBusy(false); }
   };
-  return <Panel title="Saved competitors" description={status?.database?.configured ? savedCompetitors.length + " persistent workspace records" : "Connect Neon Postgres to enable saved records across sessions."}>
+  return <Panel title="Saved competitors" description={status?.database?.configured ? savedCompetitors.length + " persistent workspace records" : "Persistent saved records are currently unavailable. Contact your workspace administrator."}>
     {status?.database?.configured ? <>
       <form onSubmit={submit} className="space-y-3 mb-4 rounded-xl border border-slate-800 p-3">
         <strong className="text-sm text-white">{editing ? "Edit saved competitor" : "Add to your workspace"}</strong>
@@ -115,7 +115,7 @@ const SavedCompetitorsPanel: React.FC = () => {
         <button type="button" className="secondary-button" onClick={() => edit(item)} aria-label={"Edit " + item.name}><Pencil size={13} /></button>
         <button type="button" className="secondary-button" onClick={() => remove(item.id)} disabled={busy} aria-label={"Delete " + item.name}><Trash2 size={13} /></button>
       </div>)}</div> : <Empty title="No saved competitors yet" description="Add a company above or run research to save it automatically." icon={<Bookmark size={20} />} />}
-    </> : <div className="inline-warning">Install Neon Postgres from Vercel Marketplace and connect it to the Preview environment. Sample companies are not saved workspace records.</div>}
+    </> : <div className="inline-warning">Persistent workspace storage is currently unavailable. Sample companies are not saved as workspace records.</div>}
   </Panel>;
 };
 
@@ -129,14 +129,14 @@ const SavedResearchPanel: React.FC = () => {
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete report.'); }
     finally { setBusy(null); }
   };
-  return <Panel title="Saved research history" description={status?.database?.configured ? researchHistory.length + " saved reports · latest 100 shown" : "Reports become persistent after Neon Postgres is connected."}>
+  return <Panel title="Saved research history" description={status?.database?.configured ? researchHistory.length + " saved reports · latest 100 shown" : "Reports are saved across sessions when persistent workspace storage is available."}>
     {error ? <div className="inline-error mb-3" role="alert">{error}</div> : null}
     {status?.database?.configured ? researchHistory.length ? <div className="space-y-3">{researchHistory.map(report => <article key={report.id} className="rounded-xl border border-slate-800 bg-slate-950/35 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge tone="green">Saved</Badge><span className="small-muted">{new Date(report.analyzedAt).toLocaleString()}</span></div><button type="button" className="secondary-button" onClick={() => report.id && remove(report.id)} disabled={!report.id || busy === report.id}><Trash2 size={13} /> {busy === report.id ? "Deleting" : "Delete"}</button></div>
       <h3 className="mt-3 text-base font-semibold text-white">{report.company}</h3><p className="mt-2 text-sm leading-6 text-slate-300">{report.summary}</p>
       {report.evidence?.length ? <div className="result-evidence mt-3"><strong>Evidence extracted</strong>{report.evidence.slice(0,3).map((item,index)=><div key={index}>“{item}”</div>)}</div> : null}
       <div className="mt-3 flex flex-wrap gap-3"><External href={report.url}>Open source page</External><span className="small-muted">Model: {report.model || "Gemini"}</span></div>
-    </article>)}</div> : <Empty title="No saved research yet" description="Successful research runs will appear here." icon={<FileSearch size={20} />} /> : <div className="inline-warning">Research is currently session-only. Connect Neon Postgres to retain reports after you close the browser.</div>}
+    </article>)}</div> : <Empty title="No saved research yet" description="Successful research runs will appear here." icon={<FileSearch size={20} />} /> : <div className="inline-warning">Research is currently session-only. Contact your workspace administrator to enable saved reports.</div>}
   </Panel>;
 };
 
@@ -173,7 +173,7 @@ const CompetitorIntelligencePanel: React.FC = () => {
           <button className="primary-button" type="submit" disabled={!configured || scanning || !company.trim() || !website.trim()}>{scanning ? <><RefreshCw size={14} className="spin" /> Scanning pages</> : <><ScanSearch size={15} /> Run intelligence scan</>}</button>
         </div>
       </form>
-      {!configured ? <div className="inline-warning mt-3">Add BRIGHT_DATA_API_KEY and BRIGHT_DATA_FETCH_DATASET_ID to the Vercel Preview environment, and keep GEMINI_API_KEY configured for analysis.</div> : null}
+      {!configured ? <div className="inline-warning mt-3">Competitor scanning is currently unavailable. Contact your workspace administrator.</div> : null}
       {error ? <div className="inline-error mt-3" role="alert">{error}</div> : null}
     </Panel>
 
