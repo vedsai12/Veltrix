@@ -5094,3 +5094,23 @@ body {
   caret-color: #111111 !important;
   box-shadow: 0 0 0 1000px #ffffff inset !important;
 }
+
+
+/* FIX HOVERED PRIMARY BUTTON LABEL CONTRAST.
+   WebKit text-fill was staying white while the existing hover animation
+   changed the button to a white surface. Restore a dark text/icon color
+   on hover without changing any transform, timing, or animation rules. */
+.workspace-shell .primary-button:hover,
+.workspace-shell button.primary-button:hover,
+.workspace-shell .primary-button:focus-visible,
+.workspace-shell button.primary-button:focus-visible {
+  color: #111111 !important;
+  -webkit-text-fill-color: #111111 !important;
+}
+.workspace-shell .primary-button:hover :where(span, svg),
+.workspace-shell button.primary-button:hover :where(span, svg),
+.workspace-shell .primary-button:focus-visible :where(span, svg),
+.workspace-shell button.primary-button:focus-visible :where(span, svg) {
+  color: currentColor !important;
+  -webkit-text-fill-color: currentColor !important;
+}
