@@ -492,7 +492,7 @@ let legacyOwnershipMigrationComplete = false;
 function databaseConnectionString(): string | undefined {
   // Preview must never fall back to the shared Production database credentials.
   if (process.env.VERCEL_ENV === 'preview') {
-    return process.env.VELTRIX_PREVIEW_DATABASE_URL || undefined;
+    return process.env.VELTRIX_PREVIEW_APP_DATABASE_URL || undefined;
   }
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
 }
