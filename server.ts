@@ -1348,17 +1348,21 @@ export async function createApp() {
     if (!user) return res.status(401).json({ error: 'Sign in to access workspace status.', code: 'AUTH_REQUIRED' });
     if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended.' });
 
-    // Keep infrastructure/provider configuration out of the shared client response.
-    // Detailed values are available only through the Super Admin endpoint below.
+    // Return feature availability only. Provider and deployment diagnostics stay Super Admin-only.
     const databaseConfigured = Boolean(databaseConnectionString());
+    const aiAvailable = Boolean(process.env.GEMINI_API_KEY);
+    const competitorResearchAvailable = Boolean(getBrightDataConfig().configured && aiAvailable);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       environment: 'workspace',
       dataSource: 'workspace',
-      ai: { provider: 'Veltrix', configured: false, model: 'Managed by Veltrix' },
-      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Workspace storage' : 'Storage unavailable' },
+      ai: { provider: 'Veltrix', configured: aiAvailable, model: 'Managed AI' },
+      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Persistent workspace storage' : 'Session-only storage' },
       authentication: { enabled: true },
-      integrations: { brightData: { connected: false }, livePageResearch: { available: false } }
+      integrations: {
+        brightData: { connected: competitorResearchAvailable },
+        livePageResearch: { available: aiAvailable }
+      }
     });
   });
 
