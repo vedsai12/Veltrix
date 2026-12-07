@@ -5054,3 +5054,43 @@ body {
   background-color: #ffffff !important;
   opacity: 1 !important;
 }
+
+
+/* OVERVIEW + COMPETITORS INPUT CONTRAST HOTFIX.
+   Override legacy dark-page form colors in the light workspace.
+   Intentionally leave focus transforms, transitions, shadows and animations untouched. */
+.workspace-shell #dashboard-view-root .research-form input.workspace-input,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus-visible,
+.workspace-shell #competitors-view-root input.workspace-input,
+.workspace-shell #competitors-view-root input.workspace-input:focus,
+.workspace-shell #competitors-view-root input.workspace-input:focus-visible,
+.workspace-shell #competitors-view-root textarea.workspace-input,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus-visible {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
+.workspace-shell #dashboard-view-root .research-form input.workspace-input::placeholder,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus::placeholder,
+.workspace-shell #competitors-view-root input.workspace-input::placeholder,
+.workspace-shell #competitors-view-root input.workspace-input:focus::placeholder,
+.workspace-shell #competitors-view-root textarea.workspace-input::placeholder,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus::placeholder {
+  color: #6b6b6b !important;
+  -webkit-text-fill-color: #6b6b6b !important;
+  opacity: 1 !important;
+}
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:-webkit-autofill,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:-webkit-autofill:focus,
+.workspace-shell #competitors-view-root input.workspace-input:-webkit-autofill,
+.workspace-shell #competitors-view-root input.workspace-input:-webkit-autofill:focus,
+.workspace-shell #competitors-view-root textarea.workspace-input:-webkit-autofill,
+.workspace-shell #competitors-view-root textarea.workspace-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+}
