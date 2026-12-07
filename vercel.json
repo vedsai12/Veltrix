@@ -30,34 +30,10 @@
     "api/auth/reset-password.ts": {
       "maxDuration": 30
     },
-    "api/admin/overview.ts": {
+    "api/admin/[...path].ts": {
       "maxDuration": 30
     },
-    "api/admin/users.ts": {
-      "maxDuration": 30
-    },
-    "api/admin/users/[id].ts": {
-      "maxDuration": 30
-    },
-    "api/admin/users/[id]/[action].ts": {
-      "maxDuration": 30
-    },
-    "api/admin/organizations.ts": {
-      "maxDuration": 30
-    },
-    "api/admin/organizations/[id].ts": {
-      "maxDuration": 30
-    },
-    "api/org/team.ts": {
-      "maxDuration": 30
-    },
-    "api/org/invitations.ts": {
-      "maxDuration": 30
-    },
-    "api/org/invitations/accept.ts": {
-      "maxDuration": 30
-    },
-    "api/org/members/[id].ts": {
+    "api/org/[...path].ts": {
       "maxDuration": 30
     }
   }
