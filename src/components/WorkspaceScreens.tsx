@@ -335,55 +335,39 @@ export const LiveFeedView: React.FC = () => {
 
 const IntegrationRow: React.FC<{ title: string; description: string; ready: boolean; value: string }> = ({ title, description, ready, value }) => <div className="integration-row"><div className="integration-icon">{ready ? <Check size={17} /> : <AlertCircle size={17} />}</div><div className="min-w-0 flex-1"><strong>{title}</strong><p>{description}</p></div><div className="integration-status"><Badge tone={ready ? 'green' : 'amber'}>{value}</Badge></div></div>;
 
-export const SettingsView: React.FC = () => {
-  const { status } = useSignal();
-  const aiReady = Boolean(status?.ai?.configured);
-  const dbReady = Boolean(status?.database?.configured);
-  const brightDataReady = Boolean(status?.integrations?.brightData?.connected);
-  const copyEnvName = async () => { try { await navigator.clipboard.writeText('GEMINI_API_KEY'); } catch { /* Clipboard can be unavailable in restricted contexts. */ } };
+export const SettingsView: React.FC<{ user: {
+  fullName: string;
+  email: string;
+  status: string;
+  organizationName: string;
+  organizationRole: string;
+} }> = ({ user }) => {
+  const roleLabel = user.organizationRole.replace(/_/g, ' ').replace(/\\b\\w/g, letter => letter.toUpperCase());
   return <Frame>
-    <Header eyebrow="SYSTEM / 06" title="Workspace configuration" description="Provider status and deployment requirements. Controls remain read-only until integrations are connected." action={<Badge tone="blue">Read-only preview</Badge>} />
-    <SourceNote />
+    <Header eyebrow="ACCOUNT / 06" title="Workspace settings" description="Your account details and access for this Veltrix workspace." action={<Badge tone="green">Account active</Badge>} />
     <div className="settings-grid">
       <div className="space-y-4">
-        <Panel title="Integration health" description="Reported by the server — no placeholder connection toggles or fabricated usage counters.">
+        <Panel title="Your account" description="The profile currently signed in to Veltrix.">
           <div className="integration-list">
-            <IntegrationRow title="Google Gemini" description="Used for structured analysis of retrieved public-page content." ready={aiReady} value={aiReady ? 'Configured' : 'API key required'} />
-            <IntegrationRow title="Persistent database" description="Research reports and competitor records are stored in Neon Postgres when the project database is connected." ready={dbReady} value={dbReady ? 'Connected' : 'Not configured'} />
-            <IntegrationRow title="Authentication, roles & workspace isolation" description="Email/password sessions, server-side role checks, and organization-scoped client data." ready={Boolean(status?.authentication?.enabled)} value={status?.authentication?.enabled ? 'Enabled' : 'Not configured'} />
-            <IntegrationRow title="Bright Data" description="Multi-page public competitor retrieval with Bright Data Fetch API. Requires a server-side API key and dataset." ready={brightDataReady} value={brightDataReady ? 'Configured' : 'Credentials required'} />
-            <IntegrationRow title="Public-page research" description="On-demand public page retrieval with URL validation and AI synthesis." ready={Boolean(status?.integrations?.livePageResearch?.available)} value={status?.integrations?.livePageResearch?.available ? 'Available' : 'Needs Gemini key'} />
+            <div className="integration-row"><div className="integration-icon"><Users size={16} /></div><div className="min-w-0 flex-1"><strong>Full name</strong><p>{user.fullName || 'Not provided'}</p></div></div>
+            <div className="integration-row"><div className="integration-icon"><Globe2 size={16} /></div><div className="min-w-0 flex-1"><strong>Email address</strong><p>{user.email}</p></div></div>
+            <div className="integration-row"><div className="integration-icon"><ShieldCheck size={16} /></div><div className="min-w-0 flex-1"><strong>Account status</strong><p>Your account is currently active.</p></div><div className="integration-status"><Badge tone="green">Active</Badge></div></div>
           </div>
         </Panel>
-        <Panel title="AI research runtime" description="The active model is configured on the server. Model preferences are not yet stored per user.">
-          <div className="runtime-card"><div className="runtime-model-icon"><Activity size={20} /></div><div><div className="field-label">ACTIVE MODEL</div><strong>{status?.ai?.model || 'gemini-3.8-flash'}</strong><small>{status?.ai?.provider || 'Google Gemini'} · server-side key only</small></div><Badge tone={aiReady ? 'green' : 'amber'}>{aiReady ? 'Ready' : 'Awaiting key'}</Badge></div>
+        <Panel title="Workspace access" description="Your permissions are based on your role in this organization.">
+          <div className="runtime-card"><div className="runtime-model-icon"><Building2 size={19} /></div><div><div className="field-label">CURRENT WORKSPACE</div><strong>{user.organizationName || 'Personal workspace'}</strong><small>Workspace role: {roleLabel || 'Member'}</small></div><Badge tone={user.organizationRole === 'owner' || user.organizationRole === 'admin' ? 'blue' : 'muted'}>{roleLabel || 'Member'}</Badge></div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">{user.organizationRole === 'owner' || user.organizationRole === 'admin' ? 'You can manage workspace teammates from the Team section.' : 'Your workspace owner or administrator manages team access and invitations.'}</p>
         </Panel>
       </div>
       <div className="space-y-4">
-        <Panel title="Persistent storage" description="Provision Neon Postgres through the Vercel Marketplace and connect it to this project for Preview.">
-          <div className="integration-row"><div className="integration-icon"><Database size={17} /></div><div className="min-w-0 flex-1"><strong>Neon Postgres</strong><p>Stores competitor profiles, notes and research history. Tables are initialized automatically on first database use.</p></div><Badge tone={dbReady ? "green" : "amber"}>{dbReady ? "Configured" : "Setup needed"}</Badge></div>
-          <a className="inline-link mt-4" href="https://vercel.com/marketplace/neon" target="_blank" rel="noreferrer">Install Neon Postgres <ArrowUpRight size={13} /></a>
-          <ol className="setup-steps"><li><span>1</span>Install Neon from the Vercel Marketplace.</li><li><span>2</span>Connect signalforge-ai to the Preview environment only.</li><li><span>3</span>Confirm DATABASE_URL is available, then redeploy Preview.</li></ol>
+        <Panel title="Account security" description="Veltrix protects access with authenticated sessions and server-side permissions.">
+          <div className="integration-row"><div className="integration-icon"><LockKeyhole size={17} /></div><div className="min-w-0 flex-1"><strong>Password and sign-in</strong><p>Your password is never displayed in workspace settings.</p></div><Badge tone="green">Protected</Badge></div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">To reset your password, sign out and choose “Forgot password?” on the sign-in screen.</p>
         </Panel>
-
-        <Panel title="Bright Data Fetch API" description="Connect Bright Data Fetch API to activate multi-page competitor scans in Preview.">
-          <div className="space-y-3">
-            <div className="secret-row"><div><KeyRound size={15} /><code>BRIGHT_DATA_API_KEY</code></div><button className="secondary-button" onClick={() => navigator.clipboard.writeText('BRIGHT_DATA_API_KEY').catch(() => {})}>Copy name</button></div>
-            <div className="secret-row"><div><Globe2 size={15} /><code>BRIGHT_DATA_FETCH_DATASET_ID</code></div><button className="secondary-button" onClick={() => navigator.clipboard.writeText('BRIGHT_DATA_FETCH_DATASET_ID').catch(() => {})}>Copy name</button></div>
-            <p className="text-xs leading-5 text-slate-400">Create or select a Fetch API dataset in your Bright Data account. Add BRIGHT_DATA_API_KEY as a Secret and BRIGHT_DATA_FETCH_DATASET_ID as a Config variable for the Vercel Preview environment only. Keep the API key server-side; never use a VITE_ prefix.</p>
-            <a className="inline-link" href="https://brightdata.com/products/fetch-api" target="_blank" rel="noreferrer">Bright Data Fetch API setup guide <ArrowUpRight size={13} /></a>
-          </div>
-        </Panel>
-        <Panel title="Environment variables" description="Add secrets in Vercel. Never expose provider keys in VITE_* variables or commit them to Git.">
-          <div className="secret-row"><div><KeyRound size={15} /><code>GEMINI_API_KEY</code></div><button className="secondary-button" onClick={copyEnvName}>Copy name</button></div>
-          <ol className="setup-steps"><li><span>1</span>Open the Vercel project settings.</li><li><span>2</span>Go to Environment Variables.</li><li><span>3</span>Add GEMINI_API_KEY for Preview, then redeploy.</li></ol>
-          <a className="inline-link mt-4" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Open Vercel dashboard <ArrowUpRight size={13} /></a>
-        </Panel>
-        <Panel title="Production readiness" description="Remaining platform work before onboarding paying customers.">
-          <div className="readiness-list"><div><Database size={15} /><span>PostgreSQL database + migrations</span><Badge tone={dbReady ? "green" : "amber"}>{dbReady ? "Connected" : "Pending"}</Badge></div><div><Globe2 size={15} /><span>Bright Data Fetch API</span><Badge tone={brightDataReady ? "green" : "amber"}>{brightDataReady ? "Connected" : "Pending"}</Badge></div><div><LockKeyhole size={15} /><span>Authentication, roles + workspace isolation</span><Badge tone={status?.authentication?.enabled ? "green" : "amber"}>{status?.authentication?.enabled ? "Enabled" : "Pending"}</Badge></div><div><Radio size={15} /><span>Durable jobs + event delivery</span><Badge tone="amber">Pending</Badge></div><div><ShieldCheck size={15} /><span>Rate limits, audit logs + monitoring</span><Badge tone="amber">Pending</Badge></div><div><Code2 size={15} /><span>Automated integration and browser tests</span><Badge tone="amber">Pending</Badge></div></div>
+        <Panel title="Platform configuration" description="Provider credentials, database settings and deployment details are managed securely by Veltrix administrators.">
+          <div className="integration-row"><div className="integration-icon"><ShieldCheck size={17} /></div><div className="min-w-0 flex-1"><strong>Infrastructure details are private</strong><p>API credential names, integration configuration and deployment diagnostics are not part of client workspace settings.</p></div><Badge tone="green">Private</Badge></div>
         </Panel>
       </div>
     </div>
-    <div className="inline-warning"><Terminal size={14} /> Workspace mode: {status?.environment || 'preview'} · Data source: {status?.dataSource || 'sample'} · Storage: {status?.database?.mode || 'unknown'}.</div>
   </Frame>;
 };
