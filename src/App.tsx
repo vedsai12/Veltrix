@@ -72,8 +72,8 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
       case 'battlecards': return <BattleCardsView />;
       case 'livefeed': return <LiveFeedView />;
       case 'settings': return <SettingsView user={user} />;
-      case 'admin': return <AdminDashboard />;
-      case 'team': return <TeamDashboard />;
+      case 'admin': return user.systemRole === 'super_admin' ? <AdminDashboard /> : <DashboardView onNavTab={setCurrentTab} />;
+      case 'team': return user.organizationRole === 'owner' || user.organizationRole === 'admin' ? <TeamDashboard /> : <DashboardView onNavTab={setCurrentTab} />;
       default: return <DashboardView onNavTab={setCurrentTab} />;
     }
   };
