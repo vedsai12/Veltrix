@@ -1343,21 +1343,22 @@ export async function createApp() {
     }
   });
 
-  app.get('/api/status', (_req, res) => {
+  app.get('/api/status', async (req: any, res) => {
+    const user = await getRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to access workspace status.', code: 'AUTH_REQUIRED' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended.' });
+
+    // Keep infrastructure/provider configuration out of the shared client response.
+    // Detailed values are available only through the Super Admin endpoint below.
+    const databaseConfigured = Boolean(databaseConnectionString());
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      environment: process.env.VERCEL_ENV || (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
-      dataSource: 'sample portfolio + persisted live competitor scans',
-      ai: { provider: 'Google Gemini', configured: Boolean(process.env.GEMINI_API_KEY), model: 'gemini-3.8-flash' },
-      database: {
-        configured: Boolean(databaseConnectionString()),
-        mode: databaseConnectionString() ? 'Neon Postgres' : 'session-only; Neon Postgres not connected'
-      },
-      authentication: { enabled: true, provider: 'VELTRIX secure email and password sessions' },
-      integrations: {
-        brightData: { connected: getBrightDataConfig().configured, product: 'Fetch API' },
-        livePageResearch: { available: Boolean(process.env.GEMINI_API_KEY) }
-      }
+      environment: 'workspace',
+      dataSource: 'workspace',
+      ai: { provider: 'Veltrix', configured: false, model: 'Managed by Veltrix' },
+      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Workspace storage' : 'Storage unavailable' },
+      authentication: { enabled: true },
+      integrations: { brightData: { connected: false }, livePageResearch: { available: false } }
     });
   });
 
@@ -1376,6 +1377,30 @@ export async function createApp() {
     }
   });
 
+
+  // Platform configuration is intentionally available only to the Super Admin.
+  app.get('/api/admin/platform-status', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const brightData = getBrightDataConfig();
+    const databaseConfigured = Boolean(databaseConnectionString());
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      environment: process.env.VERCEL_ENV || (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+      dataSource: 'sample portfolio + persisted live competitor scans',
+      ai: { provider: 'Google Gemini', configured: Boolean(process.env.GEMINI_API_KEY), model: 'gemini-3.8-flash' },
+      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Neon Postgres' : 'session-only; Neon Postgres not connected' },
+      authentication: { enabled: true, provider: 'VELTRIX secure email and password sessions' },
+      integrations: {
+        brightData: {
+          connected: Boolean(brightData.configured),
+          product: 'Fetch API',
+          apiKeyConfigured: Boolean(brightData.apiKey),
+          datasetIdConfigured: Boolean(brightData.datasetId)
+        },
+        livePageResearch: { available: Boolean(process.env.GEMINI_API_KEY) }
+      }
+    });
+  });
 
   // Super-admin APIs. All authorization checks are performed on the server.
   app.get('/api/admin/overview', async (req: any, res) => {
