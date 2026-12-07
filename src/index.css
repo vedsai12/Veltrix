@@ -4958,3 +4958,99 @@ body {
 .vx-auth-forgot-link button { border:0; padding:2px 0; background:transparent; color:#454545; font-size:11px; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .vx-auth-forgot-link button:hover { color:#080808; }
 .vx-auth-notice { border:1px solid #d8e8dc; border-radius:9px; padding:10px 12px; background:#f5faf6; color:#315e3b; font-size:11px; line-height:1.55; }
+
+
+/* FINAL LIGHT WORKSPACE READABILITY + INPUT FOCUS FIX.
+   Keep these after the legacy dark-theme component rules so light mode wins. */
+.workspace-shell .runtime-card strong,
+.workspace-shell .runtime-card small,
+.workspace-shell .runtime-card .field-label {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .runtime-card small {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+}
+.workspace-shell .signal-main small,
+.workspace-shell .signal-preview {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+.workspace-shell .signal-kpi small,
+.workspace-shell .signal-value small {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .signal-kpi strong,
+.workspace-shell .signal-value strong {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .rich-list-row,
+.workspace-shell .rich-list-row :where(span,strong,small) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .objection-card p,
+.workspace-shell .objection-answer p {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .objection-card .field-label,
+.workspace-shell .objection-answer .field-label {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .reasoning-box,
+.workspace-shell .reasoning-box :where(span,strong,p) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .tag-pill,
+.workspace-shell .tag-pill :where(span) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+
+/* Search bars: entered text, caret and placeholder remain visible on click/focus. */
+.workspace-shell .search-field input,
+.workspace-shell .search-field input:focus,
+.workspace-shell .signals-toolbar .search-field input,
+.workspace-shell .signals-toolbar .search-field input:focus {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  background: transparent !important;
+  opacity: 1 !important;
+  outline: none !important;
+}
+.workspace-shell .search-field input::placeholder,
+.workspace-shell .search-field input:focus::placeholder {
+  color: #6b6b6b !important;
+  -webkit-text-fill-color: #6b6b6b !important;
+  opacity: 1 !important;
+}
+.workspace-shell .search-field:focus-within {
+  border-color: #777777 !important;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.08) !important;
+}
+.workspace-shell .signals-toolbar select,
+.workspace-shell .filter-field select,
+.workspace-shell .sort-select,
+.workspace-shell .signals-toolbar option {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
