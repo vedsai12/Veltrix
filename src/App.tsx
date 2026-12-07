@@ -71,7 +71,7 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
       case 'signals': return <SignalsView />;
       case 'battlecards': return <BattleCardsView />;
       case 'livefeed': return <LiveFeedView />;
-      case 'settings': return <SettingsView />;
+      case 'settings': return <SettingsView user={user} />;
       case 'admin': return <AdminDashboard />;
       case 'team': return <TeamDashboard />;
       default: return <DashboardView onNavTab={setCurrentTab} />;
@@ -128,7 +128,7 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
               <Search size={15} /><span>Search or jump to…</span><kbd><Command size={11} /> K</kbd>
             </button>
             <span className={'connection-pill ' + (apiHealthy ? 'connection-ok' : 'connection-warn')}><span className="connection-dot" />{apiHealthy ? 'Systems online' : 'Checking systems'}</span>
-            <span className="preview-pill"><Database size={12} />{status?.dataSource?.includes('sample') ? 'Preview data' : 'Live sources'}</span>
+            <span className="preview-pill"><Database size={12} />Workspace</span>
             <button className="icon-button" onClick={() => void refreshData()} disabled={refreshing} aria-label="Refresh workspace data" title="Refresh workspace data"><RefreshCw size={16} className={refreshing ? 'spin' : ''} /></button>
           </div>
         </header>
