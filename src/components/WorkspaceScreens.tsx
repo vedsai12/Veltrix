@@ -342,7 +342,7 @@ export const SettingsView: React.FC<{ user: {
   organizationName: string;
   organizationRole: string;
 } }> = ({ user }) => {
-  const roleLabel = user.organizationRole.replace(/_/g, ' ').replace(/\\b\\w/g, letter => letter.toUpperCase());
+    const roleLabel = user.organizationRole.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
   return <Frame>
     <Header eyebrow="ACCOUNT / 06" title="Workspace settings" description="Your account details and access for this Veltrix workspace." action={<Badge tone="green">Account active</Badge>} />
     <div className="settings-grid">
