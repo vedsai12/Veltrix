@@ -50,3 +50,36 @@ Super Admin identity is protected from the account edit, suspend, and delete con
 - To send password-reset email to other Veltrix users later, verify a domain in Resend and set `VELTRIX_EMAIL_FROM` to an address on that domain, such as `VELTRIX <no-reply@your-verified-domain.com>`.
 - `VELTRIX_APP_URL` is optional; it defaults to `https://veltrix-product.vercel.app`. Override it only when the canonical app URL changes.
 - Keep the Resend key server-only. Do not add it to client-side Vite variables or commit it to the repository.
+
+## Preview and Production database separation
+
+- The `feat/admin-multitenant-management` Preview deployment uses the branch-scoped `VELTRIX_PREVIEW_APP_DATABASE_URL` secret.
+- That secret points to the empty `veltrix_preview` database using the restricted `veltrix_preview_app` role.
+- When `VERCEL_ENV=preview`, the server uses only `VELTRIX_PREVIEW_APP_DATABASE_URL`. It does not fall back to the integration-managed `DATABASE_URL`, `POSTGRES_URL`, or `POSTGRES_PRISMA_URL`. If the Preview-specific variable is missing, database-backed routes fail closed.
+- The Preview `VELTRIX_SUPER_ADMIN_USER_ID` variable is scoped to `feat/admin-multitenant-management`. The Production Super Admin ID is a separate setting and has not been changed by Preview testing.
+- Production continues to use its existing Vercel/Neon connection variables. This PR's Preview verification did not migrate or write to the Production database.
+
+## Preview verification status
+
+The following were manually exercised by the project owner in the isolated Preview environment:
+
+- Account registration with a second test email.
+- Password-reset email receipt, reset-link use, and sign-in with the changed password.
+- Workspace invitation / joining flow.
+- Super Admin navigation and account-management interface.
+- Account suspension, restoration, and deletion of a non-admin test account.
+
+The latest Preview deployment passed the Vercel build (server bundle, TypeScript `tsc --noEmit`, and Vite build) and is Ready.
+
+## Remaining gates before production merge / customer onboarding
+
+- Verify that a normal user receives 403 responses from Super Admin APIs; do not rely only on the hidden Admin navigation item.
+- Verify cross-organization isolation using two separate client workspaces, including attempts to read/update/delete each other's competitor and research records.
+- Take and verify a Production database backup/snapshot before applying the runtime schema and ownership migration. Test that migration against a Production-like clone first; ambiguous legacy records are intentionally left unassigned when ownership cannot be established safely.
+- Set the Production-only `VELTRIX_SUPER_ADMIN_USER_ID` to the intended existing Production account before the first database-backed request after deployment.
+- For customer password-reset email, verify a sending domain in Resend and set Production `VELTRIX_EMAIL_FROM` to an address on that domain. The `onboarding@resend.dev` test sender is only suitable for the Resend account's own address.
+- Invitation links are generated for copying and sending manually; invitation email delivery is not implemented.
+- Confirm a backup/restore procedure and add administrative audit logging and production monitoring before enabling permanent deletion for customer data.
+
+There is no automated test script in the current `package.json`; the feature checks above are manual Preview tests, not a substitute for the remaining authorization, tenant-isolation, and Production migration checks.
+
