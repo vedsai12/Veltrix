@@ -171,7 +171,7 @@ const PlatformSettings: React.FC = () => {
               <div><Globe2 size={15}/><span>Bright Data Fetch API</span>{statusBadge(status.integrations.brightData.connected,'Connected','Pending')}</div>
               <div><LockKeyhole size={15}/><span>Authentication and workspace isolation</span>{statusBadge(status.authentication.enabled,'Enabled','Pending')}</div>
               <div><Radio size={15}/><span>Durable jobs and event delivery</span>{statusBadge(false,'Ready','Pending')}</div>
-              <div><Shield size={15}/><span>Administrative audit history</span>{statusBadge(true,'Enabled','Pending')}</div>
+              <div><Shield size={15}/><span>Administrative audit history</span>{statusBadge(status.database.configured,'Enabled','Unavailable')}</div>
               <div><Shield size={15}/><span>Shared rate limits and production monitoring</span>{statusBadge(false,'Ready','Pending')}</div>
               <div><Code2 size={15}/><span>Automated integration and browser tests</span>{statusBadge(false,'Ready','Pending')}</div>
             </div>
