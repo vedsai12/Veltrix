@@ -488,6 +488,7 @@ type DatabaseQuery = ReturnType<typeof neon>;
 let databaseClient: DatabaseQuery | null = null;
 let databaseSchemaPromise: Promise<void> | null = null;
 let legacyOwnershipMigrationComplete = false;
+let legacyOwnershipMigrationAdminUserId = '';
 
 function databaseConnectionString(): string | undefined {
   // Preview must never fall back to the shared Production database credentials.
@@ -624,6 +625,103 @@ async function getDatabase(): Promise<DatabaseQuery> {
       await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_owner_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_schema_migrations (migration_key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
+
+      const migrationFunctionSql = [
+        "CREATE OR REPLACE FUNCTION veltrix_apply_tenant_ownership_migration(configured_admin_user_id text)",
+        "RETURNS void LANGUAGE plpgsql AS $veltrix_migration$",
+        "DECLARE",
+        "  user_row record;",
+        "  v_organization_id text;",
+        "  v_user_count integer;",
+        "  v_only_user_id text;",
+        "BEGIN",
+        "  PERFORM pg_advisory_xact_lock(72412026, 1);",
+        "  IF NOT EXISTS (SELECT 1 FROM sf_schema_migrations WHERE migration_key = 'tenant_ownership_v1') THEN",
+        "    FOR user_row IN SELECT id, full_name FROM sf_users ORDER BY created_at ASC LOOP",
+        "      SELECT organization_id INTO v_organization_id FROM sf_org_members WHERE user_id = user_row.id AND status = 'active' ORDER BY created_at ASC LIMIT 1;",
+        "      IF v_organization_id IS NULL THEN",
+        "        v_organization_id := 'personal-' || user_row.id;",
+        "        INSERT INTO sf_organizations (id, name, slug, created_by) VALUES (",
+        "          v_organization_id,",
+        "          substring(COALESCE(NULLIF(btrim(user_row.full_name), ''), 'My') from 1 for 72) || ' Workspace',",
+        "          'workspace-' || substring(md5(user_row.id) from 1 for 16),",
+        "          user_row.id",
+        "        ) ON CONFLICT (id) DO NOTHING;",
+        "        INSERT INTO sf_org_members (id, organization_id, user_id, role, status)",
+        "        VALUES ('personal-member-' || user_row.id, v_organization_id, user_row.id, 'owner', 'active')",
+        "        ON CONFLICT (organization_id, user_id) DO NOTHING;",
+        "      END IF;",
+        "      UPDATE sf_competitors SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_research_reports SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_competitor_snapshots SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_competitors SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      UPDATE sf_research_reports SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      UPDATE sf_competitor_snapshots SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "    END LOOP;",
+        "    SELECT COUNT(*)::integer, MIN(id) INTO v_user_count, v_only_user_id FROM sf_users;",
+        "    IF v_user_count = 1 THEN",
+        "      SELECT organization_id INTO v_organization_id FROM sf_org_members WHERE user_id = v_only_user_id ORDER BY created_at ASC LIMIT 1;",
+        "      IF v_organization_id IS NOT NULL THEN",
+        "        UPDATE sf_competitors SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_research_reports SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_competitor_snapshots SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_competitors SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "        UPDATE sf_research_reports SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "        UPDATE sf_competitor_snapshots SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      END IF;",
+        "    ELSIF v_user_count > 1 THEN",
+        "      RAISE NOTICE 'VELTRIX has unassigned legacy records; they remain hidden until ownership is reviewed.';",
+        "    END IF;",
+        "    INSERT INTO sf_schema_migrations (migration_key) VALUES ('tenant_ownership_v1') ON CONFLICT (migration_key) DO NOTHING;",
+        "  END IF;",
+        "  IF COALESCE(configured_admin_user_id, '') <> '' THEN",
+        "    UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND id <> configured_admin_user_id;",
+        "    UPDATE sf_users SET system_role = 'super_admin' WHERE id = configured_admin_user_id;",
+        "  END IF;",
+        "END;",
+        "$veltrix_migration$"
+      ].join(\"\\n\");
+      await sql.query(migrationFunctionSql, []);
+      const deleteUserFunctionSql = [
+        "CREATE OR REPLACE FUNCTION veltrix_delete_user(target_user_id text)",
+        "RETURNS boolean LANGUAGE plpgsql AS $veltrix_delete$",
+        "DECLARE",
+        "  target_role text;",
+        "  membership_row record;",
+        "  locked_role text;",
+        "  member_count integer;",
+        "  next_owner_id text;",
+        "BEGIN",
+        "  SELECT system_role INTO target_role FROM sf_users WHERE id = target_user_id FOR UPDATE;",
+        "  IF NOT FOUND OR target_role = 'super_admin' THEN RETURN false; END IF;",
+        "  FOR membership_row IN SELECT organization_id FROM sf_org_members WHERE user_id = target_user_id ORDER BY organization_id LOOP",
+        "    PERFORM 1 FROM sf_organizations WHERE id = membership_row.organization_id FOR UPDATE;",
+        "    SELECT role INTO locked_role FROM sf_org_members WHERE organization_id = membership_row.organization_id AND user_id = target_user_id FOR UPDATE;",
+        "    IF NOT FOUND THEN CONTINUE; END IF;",
+        "    SELECT COUNT(*)::integer INTO member_count FROM sf_org_members WHERE organization_id = membership_row.organization_id;",
+        "    IF member_count <= 1 THEN",
+        "      DELETE FROM sf_organizations WHERE id = membership_row.organization_id;",
+        "    ELSIF locked_role = 'owner' THEN",
+        "      next_owner_id := NULL;",
+        "      SELECT user_id INTO next_owner_id FROM sf_org_members",
+        "      WHERE organization_id = membership_row.organization_id AND user_id <> target_user_id",
+        "      ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1 FOR UPDATE;",
+        "      IF next_owner_id IS NOT NULL THEN",
+        "        UPDATE sf_org_members SET role = 'owner' WHERE organization_id = membership_row.organization_id AND user_id = next_owner_id;",
+        "      END IF;",
+        "    END IF;",
+        "  END LOOP;",
+        "  UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  DELETE FROM sf_users WHERE id = target_user_id;",
+        "  RETURN FOUND;",
+        "END;",
+        "$veltrix_delete$"
+      ].join(\"\\n\");
+      await sql.query(deleteUserFunctionSql, []);
+
 
     })().catch(error => {
       databaseSchemaPromise = null;
@@ -631,7 +729,7 @@ async function getDatabase(): Promise<DatabaseQuery> {
     });
   }
   await databaseSchemaPromise;
-  await migrateLegacyOwnershipIfUnambiguous(databaseClient);
+  await migrateLegacyOwnershipIfNeeded(databaseClient);
   return databaseClient;
 }
 
@@ -936,42 +1034,13 @@ async function createPersonalOrganization(db: DatabaseQuery, userId: string, ful
   return organizationId;
 }
 
-// Give every existing account a private organization, then migrate its records.
-// Unowned legacy records are assigned only when exactly one account exists.
-async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
-  if (legacyOwnershipMigrationComplete) return;
+async function migrateLegacyOwnershipIfNeeded(sql: DatabaseQuery): Promise<void> {
   const configuredAdminUserId = String(process.env.VELTRIX_SUPER_ADMIN_USER_ID || '').trim().slice(0, 80);
-  const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
-  for (const user of users) {
-    const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
-    const organizationId = existing[0]?.organization_id || await createPersonalOrganization(sql, String(user.id), String(user.full_name || 'My'));
-    await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    // Restore the legacy owner columns for compatibility with the current production deployment.
-    await sql`UPDATE sf_competitors SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-  }
-  if (users.length === 1) {
-    const member = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${users[0].id} ORDER BY created_at ASC LIMIT 1` as any[];
-    const organizationId = member[0]?.organization_id;
-    if (organizationId) {
-      await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_competitors SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-      await sql`UPDATE sf_research_reports SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-      await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    }
-  } else if (users.length > 1) {
-    console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
-  }
-  if (configuredAdminUserId) {
-    await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND id <> ${configuredAdminUserId}`;
-    await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE id = ${configuredAdminUserId}`;
-  }
+  if (legacyOwnershipMigrationComplete && legacyOwnershipMigrationAdminUserId === configuredAdminUserId) return;
+  // The persistent migration marker and transaction-scoped advisory lock coordinate cold Vercel instances.
+  await sql`SELECT veltrix_apply_tenant_ownership_migration(${configuredAdminUserId || null})`;
   legacyOwnershipMigrationComplete = true;
+  legacyOwnershipMigrationAdminUserId = configuredAdminUserId;
 }
 
 async function requireApiUser(req: any, res: any): Promise<any | null> {
@@ -1152,13 +1221,15 @@ export async function createApp() {
       if (!emailResponse.ok) {
         await db`DELETE FROM sf_password_reset_tokens WHERE token_hash = ${tokenHash}`;
         console.error('VELTRIX password reset email provider returned an error:', { status: emailResponse.status });
-        return res.status(502).json({ error: 'The reset email could not be sent. Please try again later.' });
+        // Do not distinguish an unknown email from a real account whose delivery failed.
+        return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
       }
 
       return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
     } catch (error: any) {
       console.error('VELTRIX password reset request failed:', { message: error?.message, code: error?.code });
-      return res.status(error?.status || 500).json({ error: 'The password reset request could not be completed. Please try again later.' });
+      // Keep all syntactically valid reset requests on the same public response path.
+      return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
     }
   });
 
@@ -1503,25 +1574,8 @@ export async function createApp() {
     if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
     try {
       const db = await getDatabase();
-      const targetRows = await db`SELECT id, system_role FROM sf_users WHERE id = ${id} LIMIT 1` as any[];
-      if (!targetRows.length || targetRows[0].system_role === 'super_admin') return res.status(404).json({ error: 'User not found or protected administrator account.' });
-      const memberships = await db`SELECT organization_id, role FROM sf_org_members WHERE user_id = ${id}` as any[];
-      for (const membership of memberships) {
-        const orgId = String(membership.organization_id);
-        const memberCount = await db`SELECT COUNT(*)::int AS count FROM sf_org_members WHERE organization_id = ${orgId}`;
-        if (Number(memberCount[0]?.count || 0) <= 1) {
-          await db`DELETE FROM sf_organizations WHERE id = ${orgId}`;
-        } else if (membership.role === 'owner') {
-          const nextOwner = await db`SELECT id FROM sf_org_members WHERE organization_id = ${orgId} AND user_id <> ${id} ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1` as any[];
-          if (nextOwner[0]) await db`UPDATE sf_org_members SET role = 'owner' WHERE id = ${nextOwner[0].id}`;
-        }
-      }
-      // Legacy owner ids are non-cascading compatibility metadata. Clear them
-      // for a removed member while preserving records owned by the workspace.
-      await db`UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`DELETE FROM sf_users WHERE id = ${id}`;
+      const deletedRows = await db`SELECT veltrix_delete_user(${id}) AS deleted` as any[];
+      if (!deletedRows[0]?.deleted) return res.status(404).json({ error: 'User not found or protected administrator account.' });
       res.json({ success: true, id });
     } catch (error: any) {
       res.status(500).json({ error: error?.message || 'Unable to delete user.' });
