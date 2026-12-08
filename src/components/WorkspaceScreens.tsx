@@ -45,13 +45,13 @@ export const DashboardView: React.FC<{ onNavTab: (tab: string) => void }> = ({ o
       <Metric label="Sample pipeline" value={money(pipeline)} detail="Illustrative opportunity value" icon={<Activity size={17} />} tone="green" />
     </div>
     <div className="dashboard-grid dashboard-grid-main">
-      <Panel title="Run public-page research" description="Analyze a public company page with Gemini. When Neon Postgres is connected, successful reports are saved to your workspace automatically.">
+      <Panel title="Run public-page research" description="Analyze a public company page. When persistent workspace storage is available, successful reports are saved automatically.">
         <form onSubmit={submit} className="research-form">
           <label className="field-label" htmlFor="dash-company">Company or brand</label><input id="dash-company" className="workspace-input" value={company} onChange={event => setCompany(event.target.value)} placeholder="e.g. Linear" required />
           <label className="field-label mt-3" htmlFor="dash-website">Public website URL</label><input id="dash-website" className="workspace-input" value={website} onChange={event => setWebsite(event.target.value)} placeholder="https://linear.app" required />
           <div className="flex flex-wrap items-center justify-between gap-3 mt-4"><span className="muted-copy"><ShieldCheck size={13} /> Public URL · Evidence-led analysis</span><button className="primary-button" type="submit" disabled={researching || !status?.ai?.configured}>{researching ? <><RefreshCw size={14} className="spin" /> Analyzing</> : <><Radar size={15} /> Run research <ArrowUpRight size={14} /></>}</button></div>
-          {!status?.ai?.configured ? <div className="inline-warning mt-4">Add GEMINI_API_KEY to the Vercel project environment to enable AI synthesis.</div> : null}
-          {researchError ? <div className="inline-error mt-4" role="alert">{researchError}</div> : null}{!status?.database?.configured ? <div className="inline-warning mt-4">Connect Neon Postgres in Vercel to save reports and competitor records across sessions.</div> : null}
+          {!status?.ai?.configured ? <div className="inline-warning mt-4">AI research is currently unavailable. Contact your workspace administrator.</div> : null}
+          {researchError ? <div className="inline-error mt-4" role="alert">{researchError}</div> : null}{!status?.database?.configured ? <div className="inline-warning mt-4">Persistent workspace storage is currently unavailable. Contact your workspace administrator.</div> : null}
         </form>
         {latestResearch ? <div className="research-result"><div className="result-topline"><Badge tone="green">Retrieved + analyzed</Badge><Badge tone={latestResearch.persisted ? "green" : "amber"}>{latestResearch.persisted ? "Saved to workspace" : "Session only"}</Badge><span>{new Date(latestResearch.analyzedAt).toLocaleString()}</span></div><h3>{latestResearch.company}</h3><p>{latestResearch.summary}</p><div className="result-evidence"><strong>Evidence extracted</strong>{latestResearch.evidence.slice(0, 3).map((item, index) => <div key={index}>“{item}”</div>)}</div><External href={latestResearch.url}>Open source page</External></div> : null}
       </Panel>
@@ -98,7 +98,7 @@ const SavedCompetitorsPanel: React.FC = () => {
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete competitor.'); }
     finally { setBusy(false); }
   };
-  return <Panel title="Saved competitors" description={status?.database?.configured ? savedCompetitors.length + " persistent workspace records" : "Connect Neon Postgres to enable saved records across sessions."}>
+  return <Panel title="Saved competitors" description={status?.database?.configured ? savedCompetitors.length + " persistent workspace records" : "Persistent saved records are currently unavailable. Contact your workspace administrator."}>
     {status?.database?.configured ? <>
       <form onSubmit={submit} className="space-y-3 mb-4 rounded-xl border border-slate-800 p-3">
         <strong className="text-sm text-white">{editing ? "Edit saved competitor" : "Add to your workspace"}</strong>
@@ -115,7 +115,7 @@ const SavedCompetitorsPanel: React.FC = () => {
         <button type="button" className="secondary-button" onClick={() => edit(item)} aria-label={"Edit " + item.name}><Pencil size={13} /></button>
         <button type="button" className="secondary-button" onClick={() => remove(item.id)} disabled={busy} aria-label={"Delete " + item.name}><Trash2 size={13} /></button>
       </div>)}</div> : <Empty title="No saved competitors yet" description="Add a company above or run research to save it automatically." icon={<Bookmark size={20} />} />}
-    </> : <div className="inline-warning">Install Neon Postgres from Vercel Marketplace and connect it to the Preview environment. Sample companies are not saved workspace records.</div>}
+    </> : <div className="inline-warning">Persistent workspace storage is currently unavailable. Sample companies are not saved as workspace records.</div>}
   </Panel>;
 };
 
@@ -129,14 +129,14 @@ const SavedResearchPanel: React.FC = () => {
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete report.'); }
     finally { setBusy(null); }
   };
-  return <Panel title="Saved research history" description={status?.database?.configured ? researchHistory.length + " saved reports · latest 100 shown" : "Reports become persistent after Neon Postgres is connected."}>
+  return <Panel title="Saved research history" description={status?.database?.configured ? researchHistory.length + " saved reports · latest 100 shown" : "Reports are saved across sessions when persistent workspace storage is available."}>
     {error ? <div className="inline-error mb-3" role="alert">{error}</div> : null}
     {status?.database?.configured ? researchHistory.length ? <div className="space-y-3">{researchHistory.map(report => <article key={report.id} className="rounded-xl border border-slate-800 bg-slate-950/35 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Badge tone="green">Saved</Badge><span className="small-muted">{new Date(report.analyzedAt).toLocaleString()}</span></div><button type="button" className="secondary-button" onClick={() => report.id && remove(report.id)} disabled={!report.id || busy === report.id}><Trash2 size={13} /> {busy === report.id ? "Deleting" : "Delete"}</button></div>
       <h3 className="mt-3 text-base font-semibold text-white">{report.company}</h3><p className="mt-2 text-sm leading-6 text-slate-300">{report.summary}</p>
       {report.evidence?.length ? <div className="result-evidence mt-3"><strong>Evidence extracted</strong>{report.evidence.slice(0,3).map((item,index)=><div key={index}>“{item}”</div>)}</div> : null}
       <div className="mt-3 flex flex-wrap gap-3"><External href={report.url}>Open source page</External><span className="small-muted">Model: {report.model || "Gemini"}</span></div>
-    </article>)}</div> : <Empty title="No saved research yet" description="Successful research runs will appear here." icon={<FileSearch size={20} />} /> : <div className="inline-warning">Research is currently session-only. Connect Neon Postgres to retain reports after you close the browser.</div>}
+    </article>)}</div> : <Empty title="No saved research yet" description="Successful research runs will appear here." icon={<FileSearch size={20} />} /> : <div className="inline-warning">Research is currently session-only. Contact your workspace administrator to enable saved reports.</div>}
   </Panel>;
 };
 
@@ -173,7 +173,7 @@ const CompetitorIntelligencePanel: React.FC = () => {
           <button className="primary-button" type="submit" disabled={!configured || scanning || !company.trim() || !website.trim()}>{scanning ? <><RefreshCw size={14} className="spin" /> Scanning pages</> : <><ScanSearch size={15} /> Run intelligence scan</>}</button>
         </div>
       </form>
-      {!configured ? <div className="inline-warning mt-3">Add BRIGHT_DATA_API_KEY and BRIGHT_DATA_FETCH_DATASET_ID to the Vercel Preview environment, and keep GEMINI_API_KEY configured for analysis.</div> : null}
+      {!configured ? <div className="inline-warning mt-3">Competitor scanning is currently unavailable. Contact your workspace administrator.</div> : null}
       {error ? <div className="inline-error mt-3" role="alert">{error}</div> : null}
     </Panel>
 
@@ -335,55 +335,39 @@ export const LiveFeedView: React.FC = () => {
 
 const IntegrationRow: React.FC<{ title: string; description: string; ready: boolean; value: string }> = ({ title, description, ready, value }) => <div className="integration-row"><div className="integration-icon">{ready ? <Check size={17} /> : <AlertCircle size={17} />}</div><div className="min-w-0 flex-1"><strong>{title}</strong><p>{description}</p></div><div className="integration-status"><Badge tone={ready ? 'green' : 'amber'}>{value}</Badge></div></div>;
 
-export const SettingsView: React.FC = () => {
-  const { status } = useSignal();
-  const aiReady = Boolean(status?.ai?.configured);
-  const dbReady = Boolean(status?.database?.configured);
-  const brightDataReady = Boolean(status?.integrations?.brightData?.connected);
-  const copyEnvName = async () => { try { await navigator.clipboard.writeText('GEMINI_API_KEY'); } catch { /* Clipboard can be unavailable in restricted contexts. */ } };
+export const SettingsView: React.FC<{ user: {
+  fullName: string;
+  email: string;
+  status: string;
+  organizationName: string;
+  organizationRole: string;
+} }> = ({ user }) => {
+    const roleLabel = user.organizationRole.replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
   return <Frame>
-    <Header eyebrow="SYSTEM / 06" title="Workspace configuration" description="Provider status and deployment requirements. Controls remain read-only until integrations are connected." action={<Badge tone="blue">Read-only preview</Badge>} />
-    <SourceNote />
+    <Header eyebrow="ACCOUNT / 06" title="Workspace settings" description="Your account details and access for this Veltrix workspace." action={<Badge tone="green">Account active</Badge>} />
     <div className="settings-grid">
       <div className="space-y-4">
-        <Panel title="Integration health" description="Reported by the server — no placeholder connection toggles or fabricated usage counters.">
+        <Panel title="Your account" description="The profile currently signed in to Veltrix.">
           <div className="integration-list">
-            <IntegrationRow title="Google Gemini" description="Used for structured analysis of retrieved public-page content." ready={aiReady} value={aiReady ? 'Configured' : 'API key required'} />
-            <IntegrationRow title="Persistent database" description="Research reports and competitor records are stored in Neon Postgres when the project database is connected." ready={dbReady} value={dbReady ? 'Connected' : 'Not configured'} />
-            <IntegrationRow title="Authentication and workspace isolation" description="This preview does not yet enforce user sign-in or organization-level permissions." ready={Boolean(status?.authentication?.enabled)} value={status?.authentication?.enabled ? 'Enabled' : 'Not implemented'} />
-            <IntegrationRow title="Bright Data" description="Multi-page public competitor retrieval with Bright Data Fetch API. Requires a server-side API key and dataset." ready={brightDataReady} value={brightDataReady ? 'Configured' : 'Credentials required'} />
-            <IntegrationRow title="Public-page research" description="On-demand public page retrieval with URL validation and AI synthesis." ready={Boolean(status?.integrations?.livePageResearch?.available)} value={status?.integrations?.livePageResearch?.available ? 'Available' : 'Needs Gemini key'} />
+            <div className="integration-row"><div className="integration-icon"><Users size={16} /></div><div className="min-w-0 flex-1"><strong>Full name</strong><p>{user.fullName || 'Not provided'}</p></div></div>
+            <div className="integration-row"><div className="integration-icon"><Globe2 size={16} /></div><div className="min-w-0 flex-1"><strong>Email address</strong><p>{user.email}</p></div></div>
+            <div className="integration-row"><div className="integration-icon"><ShieldCheck size={16} /></div><div className="min-w-0 flex-1"><strong>Account status</strong><p>Your account is currently active.</p></div><div className="integration-status"><Badge tone="green">Active</Badge></div></div>
           </div>
         </Panel>
-        <Panel title="AI research runtime" description="The active model is configured on the server. Model preferences are not yet stored per user.">
-          <div className="runtime-card"><div className="runtime-model-icon"><Activity size={20} /></div><div><div className="field-label">ACTIVE MODEL</div><strong>{status?.ai?.model || 'gemini-3.8-flash'}</strong><small>{status?.ai?.provider || 'Google Gemini'} · server-side key only</small></div><Badge tone={aiReady ? 'green' : 'amber'}>{aiReady ? 'Ready' : 'Awaiting key'}</Badge></div>
+        <Panel title="Workspace access" description="Your permissions are based on your role in this organization.">
+          <div className="runtime-card"><div className="runtime-model-icon"><Building2 size={19} /></div><div><div className="field-label">CURRENT WORKSPACE</div><strong>{user.organizationName || 'Personal workspace'}</strong><small>Workspace role: {roleLabel || 'Member'}</small></div><Badge tone={user.organizationRole === 'owner' || user.organizationRole === 'admin' ? 'blue' : 'muted'}>{roleLabel || 'Member'}</Badge></div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">{user.organizationRole === 'owner' || user.organizationRole === 'admin' ? 'You can manage workspace teammates from the Team section.' : 'Your workspace owner or administrator manages team access and invitations.'}</p>
         </Panel>
       </div>
       <div className="space-y-4">
-        <Panel title="Persistent storage" description="Provision Neon Postgres through the Vercel Marketplace and connect it to this project for Preview.">
-          <div className="integration-row"><div className="integration-icon"><Database size={17} /></div><div className="min-w-0 flex-1"><strong>Neon Postgres</strong><p>Stores competitor profiles, notes and research history. Tables are initialized automatically on first database use.</p></div><Badge tone={dbReady ? "green" : "amber"}>{dbReady ? "Configured" : "Setup needed"}</Badge></div>
-          <a className="inline-link mt-4" href="https://vercel.com/marketplace/neon" target="_blank" rel="noreferrer">Install Neon Postgres <ArrowUpRight size={13} /></a>
-          <ol className="setup-steps"><li><span>1</span>Install Neon from the Vercel Marketplace.</li><li><span>2</span>Connect signalforge-ai to the Preview environment only.</li><li><span>3</span>Confirm DATABASE_URL is available, then redeploy Preview.</li></ol>
+        <Panel title="Account security" description="Veltrix protects access with authenticated sessions and server-side permissions.">
+          <div className="integration-row"><div className="integration-icon"><LockKeyhole size={17} /></div><div className="min-w-0 flex-1"><strong>Password and sign-in</strong><p>Your password is never displayed in workspace settings.</p></div><Badge tone="green">Protected</Badge></div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">To reset your password, sign out and choose “Forgot password?” on the sign-in screen.</p>
         </Panel>
-
-        <Panel title="Bright Data Fetch API" description="Connect Bright Data Fetch API to activate multi-page competitor scans in Preview.">
-          <div className="space-y-3">
-            <div className="secret-row"><div><KeyRound size={15} /><code>BRIGHT_DATA_API_KEY</code></div><button className="secondary-button" onClick={() => navigator.clipboard.writeText('BRIGHT_DATA_API_KEY').catch(() => {})}>Copy name</button></div>
-            <div className="secret-row"><div><Globe2 size={15} /><code>BRIGHT_DATA_FETCH_DATASET_ID</code></div><button className="secondary-button" onClick={() => navigator.clipboard.writeText('BRIGHT_DATA_FETCH_DATASET_ID').catch(() => {})}>Copy name</button></div>
-            <p className="text-xs leading-5 text-slate-400">Create or select a Fetch API dataset in your Bright Data account. Add BRIGHT_DATA_API_KEY as a Secret and BRIGHT_DATA_FETCH_DATASET_ID as a Config variable for the Vercel Preview environment only. Keep the API key server-side; never use a VITE_ prefix.</p>
-            <a className="inline-link" href="https://brightdata.com/products/fetch-api" target="_blank" rel="noreferrer">Bright Data Fetch API setup guide <ArrowUpRight size={13} /></a>
-          </div>
-        </Panel>
-        <Panel title="Environment variables" description="Add secrets in Vercel. Never expose provider keys in VITE_* variables or commit them to Git.">
-          <div className="secret-row"><div><KeyRound size={15} /><code>GEMINI_API_KEY</code></div><button className="secondary-button" onClick={copyEnvName}>Copy name</button></div>
-          <ol className="setup-steps"><li><span>1</span>Open the Vercel project settings.</li><li><span>2</span>Go to Environment Variables.</li><li><span>3</span>Add GEMINI_API_KEY for Preview, then redeploy.</li></ol>
-          <a className="inline-link mt-4" href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Open Vercel dashboard <ArrowUpRight size={13} /></a>
-        </Panel>
-        <Panel title="Production readiness" description="Remaining platform work before onboarding paying customers.">
-          <div className="readiness-list"><div><Database size={15} /><span>PostgreSQL database + migrations</span><Badge tone={dbReady ? "green" : "amber"}>{dbReady ? "Connected" : "Pending"}</Badge></div><div><Globe2 size={15} /><span>Bright Data Fetch API</span><Badge tone={brightDataReady ? "green" : "amber"}>{brightDataReady ? "Connected" : "Pending"}</Badge></div><div><LockKeyhole size={15} /><span>Authentication + roles</span><Badge tone="amber">Pending</Badge></div><div><Radio size={15} /><span>Durable jobs + event delivery</span><Badge tone="amber">Pending</Badge></div><div><ShieldCheck size={15} /><span>Rate limits, audit logs + monitoring</span><Badge tone="amber">Pending</Badge></div><div><Code2 size={15} /><span>Automated integration and browser tests</span><Badge tone="amber">Pending</Badge></div></div>
+        <Panel title="Platform configuration" description="Provider credentials, database settings and deployment details are managed securely by Veltrix administrators.">
+          <div className="integration-row"><div className="integration-icon"><ShieldCheck size={17} /></div><div className="min-w-0 flex-1"><strong>Infrastructure details are private</strong><p>API credential names, integration configuration and deployment diagnostics are not part of client workspace settings.</p></div><Badge tone="green">Private</Badge></div>
         </Panel>
       </div>
     </div>
-    <div className="inline-warning"><Terminal size={14} /> Workspace mode: {status?.environment || 'preview'} · Data source: {status?.dataSource || 'sample'} · Storage: {status?.database?.mode || 'unknown'}.</div>
   </Frame>;
 };

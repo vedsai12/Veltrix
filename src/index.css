@@ -4864,3 +4864,253 @@ body {
 .vx-auth-loading-screen .vx-auth-loading-rule {
   display: none !important;
 }
+
+
+/* VELTRIX ADMIN + CLIENT TEAM MANAGEMENT */
+.vx-admin { width: 100%; max-width: 1500px; margin: 0 auto; color: var(--text-primary, #111); }
+.vx-admin-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:26px; }
+.vx-admin-heading h1 { margin:8px 0 5px; font-size:clamp(27px,3vw,38px); line-height:1.08; font-weight:650; letter-spacing:-.045em; }
+.vx-admin-heading p { margin:0; color:#777; font-size:13px; }
+.vx-admin-kicker { display:flex; align-items:center; gap:7px; font-size:10px; font-weight:700; letter-spacing:.16em; color:#777; }
+.vx-admin-refresh { display:inline-flex; align-items:center; gap:8px; border:1px solid #deded9; border-radius:10px; padding:10px 13px; background:#fff; color:#161616; font-size:12px; font-weight:600; }
+.vx-admin-refresh:disabled { opacity:.55; cursor:wait; }
+.vx-admin-spin { animation:vxAdminSpin 1.1s linear infinite; }
+@keyframes vxAdminSpin { to { transform:rotate(360deg); } }
+.vx-admin-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+.vx-admin-stat { display:flex; flex-direction:column; gap:16px; border:1px solid #e7e7e2; border-radius:14px; padding:17px 18px; background:rgba(255,255,255,.82); }
+.vx-admin-stat span { display:flex; align-items:center; gap:8px; color:#777; font-size:10px; font-weight:700; letter-spacing:.12em; }
+.vx-admin-stat strong { font-size:30px; line-height:1; font-weight:650; letter-spacing:-.04em; }
+.vx-admin-toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:14px; }
+.vx-admin-switch { display:flex; gap:4px; border:1px solid #e5e5e0; border-radius:11px; padding:4px; background:#f5f5f2; }
+.vx-admin-switch button { display:flex; align-items:center; gap:7px; border:0; border-radius:8px; background:transparent; padding:8px 11px; color:#666; font-size:12px; font-weight:600; }
+.vx-admin-switch button.active { color:#111; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+.vx-admin-search { display:flex; align-items:center; gap:8px; width:min(360px,100%); border:1px solid #e4e4df; border-radius:10px; padding:9px 11px; background:#fff; color:#999; }
+.vx-admin-search input { width:100%; min-width:0; outline:none; border:0; background:transparent; color:#111; font-size:12px; }
+.vx-admin-table-wrap { overflow:auto; border:1px solid #e8e8e3; border-radius:14px; background:rgba(255,255,255,.88); }
+.vx-admin-table { width:100%; border-collapse:collapse; text-align:left; min-width:830px; }
+.vx-admin-table th { padding:13px 15px; border-bottom:1px solid #e9e9e4; color:#888; font-size:9px; font-weight:750; letter-spacing:.13em; white-space:nowrap; }
+.vx-admin-table td { padding:14px 15px; border-bottom:1px solid #efefeb; color:#454545; font-size:12px; vertical-align:middle; }
+.vx-admin-table tbody tr:last-child td { border-bottom:0; }
+.vx-admin-table td strong,.vx-admin-table td small { display:block; }
+.vx-admin-table td strong { color:#171717; font-size:12px; font-weight:650; }
+.vx-admin-table td small { margin-top:4px; color:#8b8b84; font-size:10px; }
+.vx-admin-role,.vx-admin-status { display:inline-flex; align-items:center; border:1px solid #e7e7e2; border-radius:999px; padding:4px 8px; color:#65655f; background:#fafaf8; font-size:10px; font-weight:650; text-transform:capitalize; }
+.vx-admin-role-super { color:#76561c; border-color:#e9dcb8; background:#fbf6e8; }
+.vx-admin-status.active { color:#39724e; border-color:#d5e9db; background:#f0f8f2; }
+.vx-admin-status.suspended { color:#a34e4e; border-color:#f0d9d9; background:#fff4f4; }
+.vx-admin-actions { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.vx-admin-actions button,.vx-admin-member>button { display:grid; place-items:center; width:29px; height:29px; border:1px solid #e7e7e2; border-radius:8px; background:#fff; color:#666; }
+.vx-admin-actions button:hover,.vx-admin-member>button:hover { color:#111; border-color:#bdbdb5; }
+.vx-admin-actions button.danger:hover { color:#b83232; border-color:#e8bebe; background:#fff7f7; }
+.vx-admin-actions button:disabled,.vx-admin-member>button:disabled { opacity:.4; cursor:not-allowed; }
+.vx-admin-protected { display:inline-flex; align-items:center; gap:5px; color:#9a7b3e; font-size:10px; white-space:nowrap; }
+.vx-admin-empty { padding:26px 18px; text-align:center; color:#85857d; font-size:12px; }
+.vx-admin-empty.slim { padding:14px 0; }
+.vx-admin-alert { display:flex; align-items:center; gap:8px; border:1px solid #e8e8e2; border-radius:10px; margin-bottom:14px; padding:11px 13px; font-size:12px; }
+.vx-admin-alert-error { color:#9b3838; border-color:#efd0d0; background:#fff7f7; }
+.vx-admin-alert-success { color:#34764b; border-color:#d4e9d9; background:#f4faf5; }
+.vx-admin-modal-backdrop { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; padding:20px; background:rgba(12,12,12,.4); backdrop-filter:blur(5px); }
+.vx-admin-modal { width:min(100%,430px); border:1px solid #e5e5df; border-radius:16px; padding:20px; background:#fff; box-shadow:0 24px 80px rgba(0,0,0,.18); }
+.vx-admin-modal>div:first-child { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; color:#111; font-size:15px; }
+.vx-admin-modal>div:first-child button { display:grid; place-items:center; width:28px; height:28px; border:0; border-radius:7px; background:#f4f4f1; color:#666; }
+.vx-admin-modal label,.vx-admin-invite label { display:flex; flex-direction:column; gap:6px; margin-bottom:13px; color:#676760; font-size:11px; font-weight:600; }
+.vx-admin-modal input,.vx-admin-invite input,.vx-admin-invite select { width:100%; border:1px solid #e3e3de; border-radius:9px; outline:none; padding:10px 11px; background:#fff; color:#111; font-size:12px; }
+.vx-admin-modal input:focus,.vx-admin-invite input:focus,.vx-admin-invite select:focus { border-color:#888; }
+.vx-admin-modal footer { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+.vx-admin-modal footer button { border:1px solid #e2e2dc; border-radius:9px; padding:9px 13px; background:#fff; color:#333; font-size:12px; font-weight:600; }
+.vx-admin-modal footer button.primary,.vx-admin-primary { border-color:#111; background:#111; color:#fff; }
+.vx-admin-team-grid { display:grid; grid-template-columns:minmax(270px,.82fr) minmax(0,1.18fr); gap:15px; align-items:start; }
+.vx-admin-invite,.vx-admin-team-list { border:1px solid #e7e7e1; border-radius:14px; padding:19px; background:rgba(255,255,255,.85); }
+.vx-admin-invite h2,.vx-admin-subheading h2 { margin:8px 0 5px; color:#171717; font-size:16px; font-weight:650; letter-spacing:-.025em; }
+.vx-admin-invite p,.vx-admin-subheading p { margin:0 0 17px; color:#85857e; font-size:11px; line-height:1.6; }
+.vx-admin-primary { display:inline-flex; justify-content:center; width:100%; border:1px solid #111; border-radius:9px; padding:11px 14px; font-size:12px; font-weight:650; }
+.vx-admin-primary:disabled { opacity:.5; cursor:wait; }
+.vx-admin-invite-link { display:flex; flex-direction:column; gap:7px; margin-top:14px; padding:12px; border:1px solid #e7e7e1; border-radius:10px; background:#fafaf8; }
+.vx-admin-invite-link small { color:#888; font-size:9px; font-weight:700; letter-spacing:.12em; }
+.vx-admin-invite-link input { background:#fff; font-size:10px; }
+.vx-admin-invite-link button { display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid #deded8; border-radius:8px; padding:8px; background:#fff; color:#333; font-size:11px; font-weight:650; }
+.vx-admin-subheading { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:12px; border-bottom:1px solid #ecece7; color:#777; }
+.vx-admin-subheading h2 { margin-top:0; margin-bottom:4px; }
+.vx-admin-subheading p { margin:0; }
+.vx-admin-member { display:flex; align-items:center; gap:10px; min-height:61px; border-bottom:1px solid #f0f0ec; }
+.vx-admin-member:last-of-type { border-bottom:0; }
+.vx-admin-avatar { display:grid; place-items:center; flex:0 0 32px; width:32px; height:32px; border:1px solid #e7e7e2; border-radius:50%; background:#f8f8f5; color:#555; font-size:10px; font-weight:700; }
+.vx-admin-member-main { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
+.vx-admin-member-main strong { overflow:hidden; color:#222; font-size:11px; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
+.vx-admin-member-main small { overflow:hidden; color:#888; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.vx-admin-pending-heading { margin-top:20px; }
+@media(max-width:850px) { .vx-admin-team-grid { grid-template-columns:1fr; } }
+@media(max-width:680px) {
+  .vx-admin-heading { align-items:flex-start; }
+  .vx-admin-stats { gap:7px; }
+  .vx-admin-stat { gap:12px; padding:12px; border-radius:11px; }
+  .vx-admin-stat span { gap:5px; font-size:8px; letter-spacing:.06em; }
+  .vx-admin-stat strong { font-size:24px; }
+  .vx-admin-toolbar { align-items:stretch; flex-direction:column; }
+  .vx-admin-search { width:100%; }
+  .vx-admin-refresh { padding:8px 10px; font-size:11px; }
+  .vx-admin-invite,.vx-admin-team-list { padding:14px; }
+}
+
+
+/* VELTRIX PASSWORD RECOVERY */
+.vx-auth-forgot-link { display:flex; justify-content:flex-end; margin:-7px 0 1px; }
+.vx-auth-forgot-link button { border:0; padding:2px 0; background:transparent; color:#454545; font-size:11px; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.vx-auth-forgot-link button:hover { color:#080808; }
+.vx-auth-notice { border:1px solid #d8e8dc; border-radius:9px; padding:10px 12px; background:#f5faf6; color:#315e3b; font-size:11px; line-height:1.55; }
+
+
+/* FINAL LIGHT WORKSPACE READABILITY + INPUT FOCUS FIX.
+   Keep these after the legacy dark-theme component rules so light mode wins. */
+.workspace-shell .runtime-card strong,
+.workspace-shell .runtime-card small,
+.workspace-shell .runtime-card .field-label {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .runtime-card small {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+}
+.workspace-shell .signal-main small,
+.workspace-shell .signal-preview {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+.workspace-shell .signal-kpi small,
+.workspace-shell .signal-value small {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .signal-kpi strong,
+.workspace-shell .signal-value strong {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .rich-list-row,
+.workspace-shell .rich-list-row :where(span,strong,small) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .objection-card p,
+.workspace-shell .objection-answer p {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .objection-card .field-label,
+.workspace-shell .objection-answer .field-label {
+  color: #555555 !important;
+  -webkit-text-fill-color: #555555 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .reasoning-box,
+.workspace-shell .reasoning-box :where(span,strong,p) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+.workspace-shell .tag-pill,
+.workspace-shell .tag-pill :where(span) {
+  color: #333333 !important;
+  -webkit-text-fill-color: #333333 !important;
+  opacity: 1 !important;
+}
+
+/* Search bars: entered text, caret and placeholder remain visible on click/focus. */
+.workspace-shell .search-field input,
+.workspace-shell .search-field input:focus,
+.workspace-shell .signals-toolbar .search-field input,
+.workspace-shell .signals-toolbar .search-field input:focus {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  background: transparent !important;
+  opacity: 1 !important;
+  outline: none !important;
+}
+.workspace-shell .search-field input::placeholder,
+.workspace-shell .search-field input:focus::placeholder {
+  color: #6b6b6b !important;
+  -webkit-text-fill-color: #6b6b6b !important;
+  opacity: 1 !important;
+}
+.workspace-shell .search-field:focus-within {
+  border-color: #777777 !important;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.08) !important;
+}
+.workspace-shell .signals-toolbar select,
+.workspace-shell .filter-field select,
+.workspace-shell .sort-select,
+.workspace-shell .signals-toolbar option {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+
+/* OVERVIEW + COMPETITORS INPUT CONTRAST HOTFIX.
+   Override legacy dark-page form colors in the light workspace.
+   Intentionally leave focus transforms, transitions, shadows and animations untouched. */
+.workspace-shell #dashboard-view-root .research-form input.workspace-input,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus-visible,
+.workspace-shell #competitors-view-root input.workspace-input,
+.workspace-shell #competitors-view-root input.workspace-input:focus,
+.workspace-shell #competitors-view-root input.workspace-input:focus-visible,
+.workspace-shell #competitors-view-root textarea.workspace-input,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus-visible {
+  color: #171717 !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
+.workspace-shell #dashboard-view-root .research-form input.workspace-input::placeholder,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:focus::placeholder,
+.workspace-shell #competitors-view-root input.workspace-input::placeholder,
+.workspace-shell #competitors-view-root input.workspace-input:focus::placeholder,
+.workspace-shell #competitors-view-root textarea.workspace-input::placeholder,
+.workspace-shell #competitors-view-root textarea.workspace-input:focus::placeholder {
+  color: #6b6b6b !important;
+  -webkit-text-fill-color: #6b6b6b !important;
+  opacity: 1 !important;
+}
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:-webkit-autofill,
+.workspace-shell #dashboard-view-root .research-form input.workspace-input:-webkit-autofill:focus,
+.workspace-shell #competitors-view-root input.workspace-input:-webkit-autofill,
+.workspace-shell #competitors-view-root input.workspace-input:-webkit-autofill:focus,
+.workspace-shell #competitors-view-root textarea.workspace-input:-webkit-autofill,
+.workspace-shell #competitors-view-root textarea.workspace-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #111111 !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+}
+
+
+/* FIX HOVERED PRIMARY BUTTON LABEL CONTRAST.
+   WebKit text-fill was staying white while the existing hover animation
+   changed the button to a white surface. Restore a dark text/icon color
+   on hover without changing any transform, timing, or animation rules. */
+.workspace-shell .primary-button:hover,
+.workspace-shell button.primary-button:hover,
+.workspace-shell .primary-button:focus-visible,
+.workspace-shell button.primary-button:focus-visible {
+  color: #111111 !important;
+  -webkit-text-fill-color: #111111 !important;
+}
+.workspace-shell .primary-button:hover :where(span, svg),
+.workspace-shell button.primary-button:hover :where(span, svg),
+.workspace-shell .primary-button:focus-visible :where(span, svg),
+.workspace-shell button.primary-button:focus-visible :where(span, svg) {
+  color: currentColor !important;
+  -webkit-text-fill-color: currentColor !important;
+}

@@ -12,16 +12,28 @@
     "api/brightdata/validate.ts": {
       "maxDuration": 30
     },
-    "api/auth/login.ts": {
+    "api/admin/[...path].ts": {
       "maxDuration": 30
     },
-    "api/auth/register.ts": {
+    "api/org/[...path].ts": {
       "maxDuration": 30
     },
-    "api/auth/session.ts": {
+    "api/auth/[...path].ts": {
       "maxDuration": 30
     },
-    "api/auth/logout.ts": {
+    "api/org/invitations/accept.ts": {
+      "maxDuration": 30
+    },
+    "api/org/members/[id].ts": {
+      "maxDuration": 30
+    },
+    "api/admin/users/[id].ts": {
+      "maxDuration": 30
+    },
+    "api/admin/users/[id]/[action].ts": {
+      "maxDuration": 30
+    },
+    "api/admin/organizations/[id].ts": {
       "maxDuration": 30
     }
   }

@@ -488,8 +488,13 @@ type DatabaseQuery = ReturnType<typeof neon>;
 let databaseClient: DatabaseQuery | null = null;
 let databaseSchemaPromise: Promise<void> | null = null;
 let legacyOwnershipMigrationComplete = false;
+let legacyOwnershipMigrationAdminUserId = '';
 
 function databaseConnectionString(): string | undefined {
+  // Preview must never fall back to the shared Production database credentials.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return process.env.VELTRIX_PREVIEW_APP_DATABASE_URL || undefined;
+  }
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
 }
 
@@ -551,8 +556,54 @@ async function getDatabase(): Promise<DatabaseQuery> {
         email text NOT NULL UNIQUE,
         full_name text NOT NULL,
         password_hash text NOT NULL,
+        system_role text NOT NULL DEFAULT 'user',
+        status text NOT NULL DEFAULT 'active',
         created_at timestamptz NOT NULL DEFAULT now()
       )`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS system_role text NOT NULL DEFAULT 'user'`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_organizations (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        slug text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_org_members (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        role text NOT NULL DEFAULT 'member',
+        status text NOT NULL DEFAULT 'active',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (organization_id, user_id)
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_org_members_user_idx ON sf_org_members(user_id, created_at)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_invitations (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        email text NOT NULL,
+        role text NOT NULL DEFAULT 'member',
+        token_hash text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_invitations_org_idx ON sf_invitations(organization_id, created_at DESC)`;
+      // Audit records intentionally do not cascade with account/workspace deletion.
+      await sql`CREATE TABLE IF NOT EXISTS sf_admin_audit_logs (
+        id text PRIMARY KEY,
+        actor_user_id text NOT NULL,
+        action text NOT NULL,
+        target_type text NOT NULL,
+        target_id text NOT NULL,
+        organization_id text,
+        details jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_admin_audit_logs_created_idx ON sf_admin_audit_logs(created_at DESC, id DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_admin_audit_logs_actor_idx ON sf_admin_audit_logs(actor_user_id, created_at DESC)`;
       await sql`CREATE TABLE IF NOT EXISTS sf_sessions (
         token_hash text PRIMARY KEY,
         user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
@@ -561,18 +612,154 @@ async function getDatabase(): Promise<DatabaseQuery> {
       )`;
       await sql`CREATE INDEX IF NOT EXISTS sf_sessions_expiry_idx ON sf_sessions(expires_at)`;
 
-      // Add account ownership to all persistent workspace records.
+      // Retain previous account owner columns to safely migrate existing records.
       await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
       await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      // Legacy owner ids remain readable by the currently deployed production version.
+      // Drop their cascade FKs: organization_id now owns shared-data deletion.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_research_reports DROP CONSTRAINT IF EXISTS sf_research_reports_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitor_snapshots DROP CONSTRAINT IF EXISTS sf_competitor_snapshots_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+
+      // Tenant indexes ensure data can be shared inside one organization but not across clients.
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_org_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_org_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_org_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_org_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
 
       // The original schema made website globally unique. A company may now be
       // saved independently by different accounts, so uniqueness is per owner.
       await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_website_key`;
-      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_owner_website_idx ON sf_competitors(owner_user_id, website)`;
-      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(owner_user_id, updated_at DESC)`;
-      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(owner_user_id, analyzed_at DESC)`;
-      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_owner_analyzed_idx ON sf_competitor_snapshots(owner_user_id, analyzed_at DESC)`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_owner_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_owner_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_schema_migrations (migration_key text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
+
+      const migrationFunctionSql = [
+        "CREATE OR REPLACE FUNCTION veltrix_apply_tenant_ownership_migration(configured_admin_user_id text)",
+        "RETURNS void LANGUAGE plpgsql AS $veltrix_migration$",
+        "DECLARE",
+        "  user_row record;",
+        "  v_organization_id text;",
+        "  v_user_count integer;",
+        "  v_only_user_id text;",
+        "BEGIN",
+        "  PERFORM pg_advisory_xact_lock(72412026, 1);",
+        "  IF NOT EXISTS (SELECT 1 FROM sf_schema_migrations WHERE migration_key = 'tenant_ownership_v1') THEN",
+        "    FOR user_row IN SELECT id, full_name FROM sf_users ORDER BY created_at ASC LOOP",
+        "      SELECT organization_id INTO v_organization_id FROM sf_org_members WHERE user_id = user_row.id AND status = 'active' ORDER BY created_at ASC LIMIT 1;",
+        "      IF v_organization_id IS NULL THEN",
+        "        v_organization_id := 'personal-' || user_row.id;",
+        "        INSERT INTO sf_organizations (id, name, slug, created_by) VALUES (",
+        "          v_organization_id,",
+        "          substring(COALESCE(NULLIF(btrim(user_row.full_name), ''), 'My') from 1 for 72) || ' Workspace',",
+        "          'workspace-' || substring(md5(user_row.id) from 1 for 16),",
+        "          user_row.id",
+        "        ) ON CONFLICT (id) DO NOTHING;",
+        "        INSERT INTO sf_org_members (id, organization_id, user_id, role, status)",
+        "        VALUES ('personal-member-' || user_row.id, v_organization_id, user_row.id, 'owner', 'active')",
+        "        ON CONFLICT (organization_id, user_id) DO NOTHING;",
+        "      END IF;",
+        "      UPDATE sf_competitors SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_research_reports SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_competitor_snapshots SET organization_id = v_organization_id WHERE owner_user_id = user_row.id AND organization_id IS NULL;",
+        "      UPDATE sf_competitors SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      UPDATE sf_research_reports SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      UPDATE sf_competitor_snapshots SET owner_user_id = user_row.id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "    END LOOP;",
+        "    SELECT COUNT(*)::integer, MIN(id) INTO v_user_count, v_only_user_id FROM sf_users;",
+        "    IF v_user_count = 1 THEN",
+        "      SELECT organization_id INTO v_organization_id FROM sf_org_members WHERE user_id = v_only_user_id ORDER BY created_at ASC LIMIT 1;",
+        "      IF v_organization_id IS NOT NULL THEN",
+        "        UPDATE sf_competitors SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_research_reports SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_competitor_snapshots SET organization_id = v_organization_id WHERE owner_user_id IS NULL AND organization_id IS NULL;",
+        "        UPDATE sf_competitors SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "        UPDATE sf_research_reports SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "        UPDATE sf_competitor_snapshots SET owner_user_id = v_only_user_id WHERE organization_id = v_organization_id AND owner_user_id IS NULL;",
+        "      END IF;",
+        "    ELSIF v_user_count > 1 THEN",
+        "      RAISE NOTICE 'VELTRIX has unassigned legacy records; they remain hidden until ownership is reviewed.';",
+        "    END IF;",
+        "    INSERT INTO sf_schema_migrations (migration_key) VALUES ('tenant_ownership_v1') ON CONFLICT (migration_key) DO NOTHING;",
+        "  END IF;",
+        "  IF COALESCE(configured_admin_user_id, '') <> '' THEN",
+        "    UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND id <> configured_admin_user_id;",
+        "    UPDATE sf_users SET system_role = 'super_admin' WHERE id = configured_admin_user_id;",
+        "  END IF;",
+        "END;",
+        "$veltrix_migration$"
+      ].join("\n");
+      // Existing functions may be owned by the database-owner role while the
+      // Preview app connects with a restricted runtime role. Never replace a
+      // function the runtime role does not own; create only missing functions.
+      const migrationFunctionState = await sql`
+        SELECT
+          to_regprocedure('public.veltrix_apply_tenant_ownership_migration(text)') IS NOT NULL AS migration_exists,
+          to_regprocedure('public.veltrix_delete_user(text)') IS NOT NULL AS delete_user_exists
+      ` as any[];
+      if (!migrationFunctionState[0]?.migration_exists) {
+        try {
+          await sql.query(migrationFunctionSql, []);
+        } catch (error) {
+          const [check] = await sql`
+            SELECT to_regprocedure('public.veltrix_apply_tenant_ownership_migration(text)') IS NOT NULL AS exists
+          ` as any[];
+          if (!check?.exists) throw error;
+        }
+      }
+      const deleteUserFunctionSql = [
+        "CREATE OR REPLACE FUNCTION veltrix_delete_user(target_user_id text)",
+        "RETURNS boolean LANGUAGE plpgsql AS $veltrix_delete$",
+        "DECLARE",
+        "  target_role text;",
+        "  membership_row record;",
+        "  locked_role text;",
+        "  member_count integer;",
+        "  next_owner_id text;",
+        "BEGIN",
+        "  SELECT system_role INTO target_role FROM sf_users WHERE id = target_user_id FOR UPDATE;",
+        "  IF NOT FOUND OR target_role = 'super_admin' THEN RETURN false; END IF;",
+        "  FOR membership_row IN SELECT organization_id FROM sf_org_members WHERE user_id = target_user_id ORDER BY organization_id LOOP",
+        "    PERFORM 1 FROM sf_organizations WHERE id = membership_row.organization_id FOR UPDATE;",
+        "    SELECT role INTO locked_role FROM sf_org_members WHERE organization_id = membership_row.organization_id AND user_id = target_user_id FOR UPDATE;",
+        "    IF NOT FOUND THEN CONTINUE; END IF;",
+        "    SELECT COUNT(*)::integer INTO member_count FROM sf_org_members WHERE organization_id = membership_row.organization_id;",
+        "    IF member_count <= 1 THEN",
+        "      DELETE FROM sf_organizations WHERE id = membership_row.organization_id;",
+        "    ELSIF locked_role = 'owner' THEN",
+        "      next_owner_id := NULL;",
+        "      SELECT user_id INTO next_owner_id FROM sf_org_members",
+        "      WHERE organization_id = membership_row.organization_id AND user_id <> target_user_id",
+        "      ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1 FOR UPDATE;",
+        "      IF next_owner_id IS NOT NULL THEN",
+        "        UPDATE sf_org_members SET role = 'owner' WHERE organization_id = membership_row.organization_id AND user_id = next_owner_id;",
+        "      END IF;",
+        "    END IF;",
+        "  END LOOP;",
+        "  UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = target_user_id;",
+        "  DELETE FROM sf_users WHERE id = target_user_id;",
+        "  RETURN FOUND;",
+        "END;",
+        "$veltrix_delete$"
+      ].join("\n");
+      if (!migrationFunctionState[0]?.delete_user_exists) {
+        try {
+          await sql.query(deleteUserFunctionSql, []);
+        } catch (error) {
+          const [check] = await sql`
+            SELECT to_regprocedure('public.veltrix_delete_user(text)') IS NOT NULL AS exists
+          ` as any[];
+          if (!check?.exists) throw error;
+        }
+      }
 
     })().catch(error => {
       databaseSchemaPromise = null;
@@ -580,7 +767,7 @@ async function getDatabase(): Promise<DatabaseQuery> {
     });
   }
   await databaseSchemaPromise;
-  await migrateLegacyOwnershipIfUnambiguous(databaseClient);
+  await migrateLegacyOwnershipIfNeeded(databaseClient);
   return databaseClient;
 }
 
@@ -832,44 +1019,77 @@ async function issueUserSession(db: DatabaseQuery, userId: string, req: any, res
   writeSessionCookie(req, res, token);
 }
 
+async function getUserAccessById(db: DatabaseQuery, userId: string) {
+  const rows = await db`
+    SELECT u.id, u.email, u.full_name, u.system_role, u.status,
+      m.organization_id, m.role AS organization_role, o.name AS organization_name
+    FROM sf_users u
+    JOIN sf_org_members m ON m.user_id = u.id AND m.status = 'active'
+    JOIN sf_organizations o ON o.id = m.organization_id
+    WHERE u.id = ${userId} AND u.status = 'active'
+    ORDER BY m.created_at DESC
+    LIMIT 1
+  ` as any[];
+  const row = rows[0];
+  return row ? {
+    id: String(row.id), email: String(row.email), fullName: String(row.full_name),
+    systemRole: String(row.system_role || 'user'), status: String(row.status || 'active'),
+    organizationId: String(row.organization_id), organizationName: String(row.organization_name),
+    organizationRole: String(row.organization_role || 'member')
+  } : null;
+}
+
 async function getRequestUser(req: any) {
   const token = getRequestCookie(req, AUTH_COOKIE);
   if (!token || token.length > 128) return null;
   const db = await getDatabase();
   const rows = await db`
-    SELECT u.id, u.email, u.full_name
+    SELECT u.id
     FROM sf_sessions s
     JOIN sf_users u ON u.id = s.user_id
-    WHERE s.token_hash = ${hashSessionToken(token)} AND s.expires_at > now()
+    WHERE s.token_hash = ${hashSessionToken(token)} AND s.expires_at > now() AND u.status = 'active'
     LIMIT 1
   ` as any[];
-  const row = rows[0];
-  return row ? { id: row.id as string, email: row.email as string, fullName: row.full_name as string } : null;
+  return rows[0] ? getUserAccessById(db, String(rows[0].id)) : null;
 }
 
-// Existing records predate account isolation. Claim them only when exactly one
-// account exists; with multiple accounts, leave ownership unresolved rather
-// than exposing one account's historical data to another.
-async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
-  if (legacyOwnershipMigrationComplete) return;
-  const users = await sql`SELECT id FROM sf_users ORDER BY created_at ASC LIMIT 2` as any[];
-  if (users.length === 0) return;
-  if (users.length === 1) {
-    const ownerId = String(users[0].id);
-    await sql`UPDATE sf_competitors SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${ownerId} WHERE owner_user_id IS NULL`;
-  } else {
-    console.warn('VELTRIX legacy records have no owner and were not auto-assigned because multiple accounts exist. Review ownership before making historical records visible.');
-  }
+async function createPersonalOrganization(db: DatabaseQuery, userId: string, fullName: string): Promise<string> {
+  // A deterministic id makes first-workspace creation safe if two cold-start
+  // requests initialize the same account at the same time.
+  const organizationId = `personal-${userId}`;
+  const organizationName = `${fullName.trim().slice(0, 72) || 'My'} Workspace`;
+  const slug = `workspace-${createHash('sha256').update(userId).digest('hex').slice(0, 16)}`;
+  await db`
+    INSERT INTO sf_organizations (id, name, slug, created_by)
+    VALUES (${organizationId}, ${organizationName}, ${slug}, ${userId})
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await db`
+    INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
+    VALUES (${randomUUID()}, ${organizationId}, ${userId}, 'owner', 'active')
+    ON CONFLICT (organization_id, user_id) DO NOTHING
+  `;
+  return organizationId;
+}
+
+async function migrateLegacyOwnershipIfNeeded(sql: DatabaseQuery): Promise<void> {
+  const configuredAdminUserId = String(process.env.VELTRIX_SUPER_ADMIN_USER_ID || '').trim().slice(0, 80);
+  if (legacyOwnershipMigrationComplete && legacyOwnershipMigrationAdminUserId === configuredAdminUserId) return;
+  // The persistent migration marker and transaction-scoped advisory lock coordinate cold Vercel instances.
+  await sql`SELECT veltrix_apply_tenant_ownership_migration(${configuredAdminUserId || null})`;
   legacyOwnershipMigrationComplete = true;
+  legacyOwnershipMigrationAdminUserId = configuredAdminUserId;
 }
 
-async function requireApiUser(req: any, res: any): Promise<{ id: string; email: string; fullName: string } | null> {
+async function requireApiUser(req: any, res: any): Promise<any | null> {
   try {
     const user = await getRequestUser(req);
     if (!user) {
       res.status(401).json({ error: 'Sign in to access the VELTRIX workspace.', code: 'AUTH_REQUIRED' });
+      return null;
+    }
+    if (user.status !== 'active') {
+      res.status(403).json({ error: 'This account is suspended. Contact your workspace administrator.' });
       return null;
     }
     return user;
@@ -895,6 +1115,7 @@ export async function createApp() {
     const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim().slice(0, 100) : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const inviteToken = typeof req.body?.inviteToken === 'string' ? req.body.inviteToken.trim() : '';
     if (fullName.length < 2) return res.status(400).json({ error: 'Enter your full name.' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     if (password.length < 10 || password.length > 128) return res.status(400).json({ error: 'Use a password between 10 and 128 characters.' });
@@ -909,8 +1130,29 @@ export async function createApp() {
         RETURNING id, email, full_name
       ` as any[];
       if (!rows.length) return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      let organizationId = '';
+      let organizationRole = 'owner';
+      if (inviteToken) {
+        const invitations = await db`
+          SELECT id, organization_id, role FROM sf_invitations
+          WHERE token_hash = ${hashSessionToken(inviteToken)} AND email = ${email}
+            AND used_at IS NULL AND expires_at > now()
+          LIMIT 1
+        ` as any[];
+        if (!invitations.length) {
+          await db`DELETE FROM sf_users WHERE id = ${userId}`;
+          return res.status(400).json({ error: 'This invitation is invalid, expired, or belongs to another email address.' });
+        }
+        organizationId = String(invitations[0].organization_id);
+        organizationRole = String(invitations[0].role || 'member');
+        await db`INSERT INTO sf_org_members (id, organization_id, user_id, role, status) VALUES (${randomUUID()}, ${organizationId}, ${userId}, ${organizationRole}, 'active')`;
+        await db`UPDATE sf_invitations SET used_at = now() WHERE id = ${invitations[0].id}`;
+      } else {
+        organizationId = await createPersonalOrganization(db, userId, fullName);
+      }
       await issueUserSession(db, userId, req, res);
-      return res.status(201).json({ success: true, user: { id: rows[0].id, email: rows[0].email, fullName: rows[0].full_name } });
+      const accessUser = await getUserAccessById(db, userId);
+      return res.status(201).json({ success: true, user: accessUser });
     } catch (error: any) {
       console.error('VELTRIX account registration failed:', { message: error?.message, code: error?.code });
       return res.status(error?.status || 500).json({ error: error?.status === 503 ? error.message : 'Account creation is temporarily unavailable. Please try again.' });
@@ -927,15 +1169,157 @@ export async function createApp() {
     if (!email || !password || password.length > 128) return res.status(400).json({ error: 'Enter your email and password.' });
     try {
       const db = await getDatabase();
-      const rows = await db`SELECT id, email, full_name, password_hash FROM sf_users WHERE email = ${email} LIMIT 1` as any[];
+      const rows = await db`SELECT id, email, full_name, password_hash, status FROM sf_users WHERE email = ${email} LIMIT 1` as any[];
       const user = rows[0];
       const valid = user ? await verifyPassword(password, user.password_hash) : false;
       if (!valid) return res.status(401).json({ error: 'Email or password is incorrect.' });
+      if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended. Contact your workspace administrator.' });
       await issueUserSession(db, user.id, req, res);
-      return res.json({ success: true, user: { id: user.id, email: user.email, fullName: user.full_name } });
+      const accessUser = await getUserAccessById(db, String(user.id));
+      if (!accessUser) return res.status(403).json({ error: 'This account has no active workspace. Contact an administrator.' });
+      return res.json({ success: true, user: accessUser });
     } catch (error: any) {
       console.error('VELTRIX sign-in failed:', { message: error?.message, code: error?.code });
       return res.status(error?.status || 500).json({ error: error?.status === 503 ? error.message : 'Sign-in is temporarily unavailable. Please try again.' });
+    }
+  });
+
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!allowAuthAttempt(req, 'password-reset-request', 5, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many password-reset requests. Please try again in 15 minutes.' });
+    }
+
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter the email address associated with your account.' });
+    }
+
+    const resendApiKey = process.env.RESEND_API_KEY;
+    const sender = process.env.VELTRIX_EMAIL_FROM || 'VELTRIX <onboarding@resend.dev>';
+    if (!resendApiKey) {
+      return res.status(503).json({ error: 'Password reset email is not configured yet. The administrator must add the email provider settings.' });
+    }
+    if (!allowAuthAttempt(req, 'password-reset-email:' + createHash('sha256').update(email).digest('hex'), 3, 60 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many requests for this email address. Please try again later.' });
+    }
+
+    try {
+      const db = await getDatabase();
+      await db`CREATE TABLE IF NOT EXISTS sf_password_reset_tokens (
+        id text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await db`CREATE INDEX IF NOT EXISTS sf_password_reset_user_idx ON sf_password_reset_tokens(user_id, created_at DESC)`;
+
+      const users = await db`SELECT id FROM sf_users WHERE email = ${email} AND status = 'active' LIMIT 1` as any[];
+      if (!users.length) {
+        return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+      }
+
+      const userId = String(users[0].id);
+      await db`DELETE FROM sf_password_reset_tokens WHERE user_id = ${userId}`;
+      const token = randomBytes(32).toString('base64url');
+      const tokenHash = hashSessionToken(token);
+      const expiresAt = new Date(Date.now() + 20 * 60 * 1000);
+      await db`
+        INSERT INTO sf_password_reset_tokens (id, user_id, token_hash, expires_at)
+        VALUES (${randomUUID()}, ${userId}, ${tokenHash}, ${expiresAt.toISOString()})
+      `;
+
+      const configuredBaseUrl = process.env.VELTRIX_APP_URL || 'https://veltrix-product.vercel.app';
+      const appUrl = new URL(configuredBaseUrl);
+      if (appUrl.protocol !== 'https:' && appUrl.hostname !== 'localhost') {
+        throw new Error('VELTRIX_APP_URL must use HTTPS.');
+      }
+      const resetUrl = new URL('/', appUrl.origin);
+      resetUrl.searchParams.set('reset', token);
+
+      const emailResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          from: sender,
+          to: [email],
+          subject: 'Reset your VELTRIX password',
+          html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#171717;line-height:1.6"><p style="font-size:12px;font-weight:700;letter-spacing:3px">VELTRIX</p><h1 style="font-size:26px">Reset your password</h1><p>We received a request to reset the password for your VELTRIX account.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;padding:12px 18px;background:#111;color:#fff;text-decoration:none;border-radius:8px">Choose a new password</a></p><p>This link expires in 20 minutes and can only be used once. If you did not request this change, you can ignore this email.</p></div>`,
+          text: `Reset your VELTRIX password: ${resetUrl.toString()}\\n\\nThis link expires in 20 minutes and can only be used once. If you did not request this change, ignore this email.`
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+
+      if (!emailResponse.ok) {
+        await db`DELETE FROM sf_password_reset_tokens WHERE token_hash = ${tokenHash}`;
+        console.error('VELTRIX password reset email provider returned an error:', { status: emailResponse.status });
+        // Do not distinguish an unknown email from a real account whose delivery failed.
+        return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+      }
+
+      return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+    } catch (error: any) {
+      console.error('VELTRIX password reset request failed:', { message: error?.message, code: error?.code });
+      // Keep all syntactically valid reset requests on the same public response path.
+      return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
+    }
+  });
+
+  app.post('/api/auth/reset-password', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!allowAuthAttempt(req, 'password-reset-complete', 8, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many password-reset attempts. Please try again later.' });
+    }
+
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return res.status(400).json({ error: 'This password reset link is invalid or expired. Request a new one.' });
+    if (password.length < 10 || password.length > 128) return res.status(400).json({ error: 'Use a password between 10 and 128 characters.' });
+
+    try {
+      const db = await getDatabase();
+      await db`CREATE TABLE IF NOT EXISTS sf_password_reset_tokens (
+        id text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      const passwordHash = await createPasswordHash(password);
+      const rows = await db`
+        WITH consumed AS (
+          UPDATE sf_password_reset_tokens
+          SET used_at = now()
+          WHERE token_hash = ${hashSessionToken(token)}
+            AND used_at IS NULL
+            AND expires_at > now()
+          RETURNING user_id
+        )
+        UPDATE sf_users
+        SET password_hash = ${passwordHash}
+        WHERE id IN (SELECT user_id FROM consumed)
+          AND status = 'active'
+        RETURNING id
+      ` as any[];
+
+      if (!rows.length) {
+        return res.status(400).json({ error: 'This password reset link is invalid or expired. Request a new one.' });
+      }
+
+      const userId = String(rows[0].id);
+      await db`DELETE FROM sf_sessions WHERE user_id = ${userId}`;
+      await db`DELETE FROM sf_password_reset_tokens WHERE user_id = ${userId}`;
+      return res.json({ success: true, message: 'Your password has been updated. Sign in with your new password.' });
+    } catch (error: any) {
+      console.error('VELTRIX password reset completion failed:', { message: error?.message, code: error?.code });
+      return res.status(error?.status || 500).json({ error: 'Your password could not be updated. Please request a new reset link.' });
     }
   });
 
@@ -1016,9 +1400,9 @@ export async function createApp() {
           const db = await getDatabase();
           const companyWebsite = new URL(page.url).origin.toLowerCase();
           const competitorRows = (await db`
-            INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, profile)
-            VALUES (${randomUUID()}, ${user.id}, ${report.company}, ${companyWebsite}, '', ${JSON.stringify({ summary: report.summary, title: report.title, description: report.description })}::jsonb)
-            ON CONFLICT (owner_user_id, website) DO UPDATE SET
+            INSERT INTO sf_competitors (id, organization_id, name, website, industry, profile)
+            VALUES (${randomUUID()}, ${user.organizationId}, ${report.company}, ${companyWebsite}, '', ${JSON.stringify({ summary: report.summary, title: report.title, description: report.description })}::jsonb)
+            ON CONFLICT (organization_id, website) DO UPDATE SET
               name = EXCLUDED.name,
               profile = sf_competitors.profile || EXCLUDED.profile,
               updated_at = now()
@@ -1028,9 +1412,9 @@ export async function createApp() {
           const reportId = randomUUID();
           await db`
             INSERT INTO sf_research_reports
-              (id, owner_user_id, competitor_id, company, url, title, description, summary, signals, strengths, risks, evidence, source, model, analyzed_at)
+              (id, organization_id, competitor_id, company, url, title, description, summary, signals, strengths, risks, evidence, source, model, analyzed_at)
             VALUES (
-              ${reportId}, ${user.id}, ${competitorId || null}, ${report.company}, ${report.url},
+              ${reportId}, ${user.organizationId}, ${competitorId || null}, ${report.company}, ${report.url},
               ${report.title}, ${report.description}, ${report.summary},
               ${JSON.stringify(report.signals)}::jsonb, ${JSON.stringify(report.strengths)}::jsonb,
               ${JSON.stringify(report.risks)}::jsonb, ${JSON.stringify(report.evidence)}::jsonb,
@@ -1072,20 +1456,25 @@ export async function createApp() {
     }
   });
 
-  app.get('/api/status', (_req, res) => {
+  app.get('/api/status', async (req: any, res) => {
+    const user = await getRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Sign in to access workspace status.', code: 'AUTH_REQUIRED' });
+    if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended.' });
+
+    // Return feature availability only. Provider and deployment diagnostics stay Super Admin-only.
+    const databaseConfigured = Boolean(databaseConnectionString());
+    const aiAvailable = Boolean(process.env.GEMINI_API_KEY);
+    const competitorResearchAvailable = Boolean(getBrightDataConfig().configured && aiAvailable);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      environment: process.env.VERCEL_ENV || (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
-      dataSource: 'sample portfolio + persisted live competitor scans',
-      ai: { provider: 'Google Gemini', configured: Boolean(process.env.GEMINI_API_KEY), model: 'gemini-3.8-flash' },
-      database: {
-        configured: Boolean(databaseConnectionString()),
-        mode: databaseConnectionString() ? 'Neon Postgres' : 'session-only; Neon Postgres not connected'
-      },
-      authentication: { enabled: true, provider: 'VELTRIX secure email and password sessions' },
+      environment: 'workspace',
+      dataSource: 'workspace',
+      ai: { provider: 'Veltrix', configured: aiAvailable, model: 'Managed AI' },
+      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Persistent workspace storage' : 'Session-only storage' },
+      authentication: { enabled: true },
       integrations: {
-        brightData: { connected: getBrightDataConfig().configured, product: 'Fetch API' },
-        livePageResearch: { available: Boolean(process.env.GEMINI_API_KEY) }
+        brightData: { connected: competitorResearchAvailable },
+        livePageResearch: { available: aiAvailable }
       }
     });
   });
@@ -1102,6 +1491,325 @@ export async function createApp() {
     } catch (error: any) {
       console.error('VELTRIX API session guard failed:', { message: error?.message, code: error?.code });
       return res.status(error?.status || 500).json({ error: 'Could not verify workspace access.' });
+    }
+  });
+
+
+  // Platform configuration is intentionally available only to the Super Admin.
+  app.get('/api/admin/platform-status', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const brightData = getBrightDataConfig();
+    const databaseConfigured = Boolean(databaseConnectionString());
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      environment: process.env.VERCEL_ENV || (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+      dataSource: 'sample portfolio + persisted live competitor scans',
+      ai: { provider: 'Google Gemini', configured: Boolean(process.env.GEMINI_API_KEY), model: 'gemini-3.8-flash' },
+      database: { configured: databaseConfigured, mode: databaseConfigured ? 'Neon Postgres' : 'session-only; Neon Postgres not connected' },
+      authentication: { enabled: true, provider: 'VELTRIX secure email and password sessions' },
+      integrations: {
+        brightData: {
+          connected: Boolean(brightData.configured),
+          product: 'Fetch API',
+          apiKeyConfigured: Boolean(brightData.apiKey),
+          datasetIdConfigured: Boolean(brightData.datasetId)
+        },
+        livePageResearch: { available: Boolean(process.env.GEMINI_API_KEY) }
+      }
+    });
+  });
+
+  // Super-admin APIs. All authorization checks are performed on the server.
+  app.get('/api/admin/overview', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    try {
+      const db = await getDatabase();
+      const [users, organizations, suspended] = await Promise.all([
+        db`SELECT COUNT(*)::int AS count FROM sf_users`,
+        db`SELECT COUNT(*)::int AS count FROM sf_organizations`,
+        db`SELECT COUNT(*)::int AS count FROM sf_users WHERE status = 'suspended'`
+      ]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ users: Number(users[0]?.count || 0), organizations: Number(organizations[0]?.count || 0), suspended: Number(suspended[0]?.count || 0) });
+    } catch (error: any) {
+      res.status(500).json({ error: error?.message || 'Unable to load admin overview.' });
+    }
+  });
+
+  app.get('/api/admin/audit-logs', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    try {
+      const db = await getDatabase();
+      const requestedLimit = Number(req.query?.limit || 100);
+      const limit = Number.isFinite(requestedLimit) ? Math.min(200, Math.max(1, Math.floor(requestedLimit))) : 100;
+      const rows = await db`
+        SELECT l.id, l.actor_user_id, u.full_name AS actor_name, u.email AS actor_email,
+          l.action, l.target_type, l.target_id, l.organization_id, l.details, l.created_at
+        FROM sf_admin_audit_logs l
+        LEFT JOIN sf_users u ON u.id = l.actor_user_id
+        ORDER BY l.created_at DESC, l.id DESC
+        LIMIT ${limit}
+      ` as any[];
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(rows.map(row => ({
+        id: String(row.id), actorUserId: String(row.actor_user_id),
+        actorName: row.actor_name ? String(row.actor_name) : 'Former account',
+        actorEmail: row.actor_email ? String(row.actor_email) : '',
+        action: String(row.action), targetType: String(row.target_type), targetId: String(row.target_id),
+        organizationId: row.organization_id ? String(row.organization_id) : null,
+        details: row.details && typeof row.details === 'object' ? row.details : {},
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : ''
+      })));
+    } catch (error: any) {
+      console.error('Super Admin audit log query failed:', { message: error?.message, code: error?.code });
+      res.status(500).json({ error: 'Unable to load administrative audit history.' });
+    }
+  });
+
+  app.get('/api/admin/users', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    try {
+      const db = await getDatabase();
+      const rows = await db`
+        SELECT u.id, u.email, u.full_name, u.system_role, u.status, u.created_at,
+          o.name AS organization_name, m.role AS organization_role, m.organization_id,
+          (SELECT COUNT(*)::int FROM sf_sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS active_sessions
+        FROM sf_users u
+        LEFT JOIN LATERAL (
+          SELECT organization_id, role FROM sf_org_members
+          WHERE user_id = u.id ORDER BY created_at ASC LIMIT 1
+        ) m ON true
+        LEFT JOIN sf_organizations o ON o.id = m.organization_id
+        ORDER BY u.created_at DESC
+        LIMIT 500
+      ` as any[];
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(rows.map(row => ({
+        id: String(row.id), email: String(row.email), fullName: String(row.full_name),
+        systemRole: String(row.system_role), status: String(row.status),
+        organizationId: row.organization_id ? String(row.organization_id) : null,
+        organizationName: row.organization_name ? String(row.organization_name) : 'No workspace',
+        organizationRole: row.organization_role ? String(row.organization_role) : 'none',
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
+        activeSessions: Number(row.active_sessions || 0)
+      })));
+    } catch (error: any) {
+      res.status(500).json({ error: error?.message || 'Unable to load users.' });
+    }
+  });
+
+  app.patch('/api/admin/users/:id', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const id = String(req.params.id || '').slice(0, 80);
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim().slice(0, 100) : null;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : null;
+    if (fullName !== null && fullName.length < 2) return res.status(400).json({ error: 'Name must contain at least two characters.' });
+    if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot edit your own Super Admin account from this screen.' });
+    try {
+      const db = await getDatabase();
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_users SET full_name = COALESCE(${fullName}, full_name), email = COALESCE(${email}, email)
+          WHERE id = ${id} AND system_role <> 'super_admin'
+          RETURNING id, email, full_name, system_role, status`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'user.updated', 'user', ${id},
+            ${JSON.stringify({ updatedFields: [ ...(fullName !== null ? ['fullName'] : []), ...(email !== null ? ['email'] : []) ] })}::jsonb
+          WHERE EXISTS (SELECT 1 FROM sf_users WHERE id = ${id} AND system_role <> 'super_admin')`
+      ]) as any[];
+      if (!rows.length) return res.status(404).json({ error: 'User not found.' });
+      res.json({ success: true, user: rows[0] });
+    } catch (error: any) {
+      res.status(error?.code === '23505' ? 409 : 500).json({ error: error?.code === '23505' ? 'That email is already registered.' : 'Unable to update user.' });
+    }
+  });
+
+  app.post('/api/admin/users/:id/:action(suspend|restore)', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const id = String(req.params.id || '').slice(0, 80);
+    if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot suspend your own administrator account.' });
+    const status = req.params.action === 'suspend' ? 'suspended' : 'active';
+    try {
+      const db = await getDatabase();
+      const action = status === 'suspended' ? 'user.suspended' : 'user.restored';
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_users SET status = ${status} WHERE id = ${id} AND system_role <> 'super_admin' RETURNING id, status`,
+        txn`DELETE FROM sf_sessions WHERE user_id = ${id} AND ${status === 'suspended'}`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, ${action}, 'user', ${id}, ${JSON.stringify({ status })}::jsonb
+          WHERE EXISTS (SELECT 1 FROM sf_users WHERE id = ${id} AND status = ${status} AND system_role <> 'super_admin')`
+      ]) as any[];
+      if (!rows.length) return res.status(404).json({ error: 'User not found or protected administrator account.' });
+      res.json({ success: true, id: rows[0].id, status: rows[0].status });
+    } catch {
+      res.status(500).json({ error: 'Unable to change account status.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const id = String(req.params.id || '').slice(0, 80);
+    if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
+    try {
+      const db = await getDatabase();
+      const deletedRows = await db`
+        WITH deletion AS MATERIALIZED (SELECT veltrix_delete_user(${id}) AS deleted),
+        logged AS (
+          INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'user.deleted', 'user', ${id},
+            '{"deletionPolicy":"workspace_membership_and_ownership_rules_applied"}'::jsonb
+          FROM deletion WHERE deleted RETURNING id
+        )
+        SELECT deletion.deleted FROM deletion LEFT JOIN logged ON true
+      ` as any[];
+      if (!deletedRows[0]?.deleted) return res.status(404).json({ error: 'User not found or protected administrator account.' });
+      res.json({ success: true, id });
+    } catch (error: any) {
+      res.status(500).json({ error: error?.message || 'Unable to delete user.' });
+    }
+  });
+
+  app.get('/api/admin/organizations', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    try {
+      const db = await getDatabase();
+      const rows = await db`
+        SELECT o.id, o.name, o.slug, o.created_at, COUNT(m.user_id)::int AS member_count
+        FROM sf_organizations o LEFT JOIN sf_org_members m ON m.organization_id = o.id
+        GROUP BY o.id ORDER BY o.created_at DESC LIMIT 300
+      ` as any[];
+      res.json(rows.map(row => ({ id: String(row.id), name: String(row.name), slug: String(row.slug), createdAt: new Date(row.created_at).toISOString(), memberCount: Number(row.member_count || 0) })));
+    } catch {
+      res.status(500).json({ error: 'Unable to load organizations.' });
+    }
+  });
+
+  app.patch('/api/admin/organizations/:id', async (req: any, res) => {
+    if (req.veltrixUser.systemRole !== 'super_admin') return res.status(403).json({ error: 'Super Admin access required.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 100) : '';
+    if (name.length < 2) return res.status(400).json({ error: 'Workspace name must contain at least two characters.' });
+    try {
+      const db = await getDatabase();
+      const organizationId = String(req.params.id || '').slice(0, 80);
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_organizations SET name = ${name} WHERE id = ${organizationId} RETURNING id, name`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'workspace.renamed', 'workspace', ${organizationId}, ${organizationId},
+            '{"updatedFields":["name"]}'::jsonb WHERE EXISTS (SELECT 1 FROM sf_organizations WHERE id = ${organizationId})`
+      ]) as any[];
+      if (!rows.length) return res.status(404).json({ error: 'Organization not found.' });
+      res.json({ success: true, organization: rows[0] });
+    } catch {
+      res.status(500).json({ error: 'Unable to update workspace.' });
+    }
+  });
+
+  // Organization team management for workspace owners and admins.
+  app.get('/api/org/team', async (req: any, res) => {
+    if (!['owner', 'admin'].includes(req.veltrixUser.organizationRole)) return res.status(403).json({ error: 'Workspace admin access required.' });
+    try {
+      const db = await getDatabase();
+      const rows = await db`
+        SELECT u.id, u.full_name, u.email, u.status, m.role, m.created_at
+        FROM sf_org_members m JOIN sf_users u ON u.id = m.user_id
+        WHERE m.organization_id = ${req.veltrixUser.organizationId}
+        ORDER BY m.created_at ASC
+      ` as any[];
+      const invitations = await db`
+        SELECT id, email, role, expires_at, created_at
+        FROM sf_invitations
+        WHERE organization_id = ${req.veltrixUser.organizationId} AND used_at IS NULL AND expires_at > now()
+        ORDER BY created_at DESC LIMIT 100
+      ` as any[];
+      res.json({
+        members: rows.map(row => ({ id: String(row.id), fullName: String(row.full_name), email: String(row.email), status: String(row.status), role: String(row.role), createdAt: new Date(row.created_at).toISOString() })),
+        invitations: invitations.map(row => ({ id: String(row.id), email: String(row.email), role: String(row.role), expiresAt: new Date(row.expires_at).toISOString(), createdAt: new Date(row.created_at).toISOString() }))
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load workspace members.' });
+    }
+  });
+
+  app.post('/api/org/invitations', async (req: any, res) => {
+    if (!['owner', 'admin'].includes(req.veltrixUser.organizationRole)) return res.status(403).json({ error: 'Workspace admin access required.' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+    const role = req.body?.role === 'admin' && req.veltrixUser.organizationRole === 'owner' ? 'admin' : 'member';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
+    try {
+      const db = await getDatabase();
+      const rawToken = randomBytes(32).toString('base64url');
+      const invitationId = randomUUID();
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      await db.transaction((txn) => [
+        txn`INSERT INTO sf_invitations (id, organization_id, email, role, token_hash, created_by, expires_at)
+          VALUES (${invitationId}, ${req.veltrixUser.organizationId}, ${email}, ${role}, ${hashSessionToken(rawToken)}, ${req.veltrixUser.id}, ${expiresAt.toISOString()})`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          VALUES (${randomUUID()}, ${req.veltrixUser.id}, 'invitation.created', 'invitation', ${invitationId}, ${req.veltrixUser.organizationId}, ${JSON.stringify({ role })}::jsonb)`
+      ]);
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : `https://${String(req.headers.host || 'veltrix-product.vercel.app')}`;
+      const inviteUrl = new URL('/', origin);
+      inviteUrl.searchParams.set('invite', rawToken);
+      inviteUrl.hash = 'login';
+      res.status(201).json({ success: true, inviteUrl: inviteUrl.toString(), expiresAt: expiresAt.toISOString() });
+    } catch {
+      res.status(500).json({ error: 'Unable to create invitation.' });
+    }
+  });
+
+  app.post('/api/org/invitations/accept', async (req: any, res) => {
+    const token = typeof req.body?.inviteToken === 'string' ? req.body.inviteToken.trim() : '';
+    if (!token) return res.status(400).json({ error: 'Invitation token is required.' });
+    try {
+      const db = await getDatabase();
+      const rows = await db`
+        SELECT id, organization_id, role FROM sf_invitations
+        WHERE token_hash = ${hashSessionToken(token)} AND email = ${req.veltrixUser.email}
+          AND used_at IS NULL AND expires_at > now()
+        LIMIT 1
+      ` as any[];
+      if (!rows.length) return res.status(400).json({ error: 'This invitation is invalid, expired, or belongs to another email address.' });
+      await db.transaction((txn) => [
+        txn`INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
+          VALUES (${randomUUID()}, ${rows[0].organization_id}, ${req.veltrixUser.id}, ${rows[0].role}, 'active')
+          ON CONFLICT (organization_id, user_id) DO NOTHING`,
+        txn`UPDATE sf_invitations SET used_at = now() WHERE id = ${rows[0].id}`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          VALUES (${randomUUID()}, ${req.veltrixUser.id}, 'invitation.accepted', 'invitation', ${String(rows[0].id)}, ${String(rows[0].organization_id)}, ${JSON.stringify({ role: String(rows[0].role) })}::jsonb)`
+      ]);
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ error: 'Unable to accept invitation.' });
+    }
+  });
+
+  app.delete('/api/org/members/:id', async (req: any, res) => {
+    if (!['owner', 'admin'].includes(req.veltrixUser.organizationRole)) return res.status(403).json({ error: 'Workspace admin access required.' });
+    const targetUserId = String(req.params.id || '').slice(0, 80);
+    if (targetUserId === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot remove yourself from the workspace.' });
+    try {
+      const db = await getDatabase();
+      const [, deletedRows] = await db.transaction((txn) => [
+        // Serialize member removal with account deletion and invitation acceptance.
+        txn`SELECT id FROM sf_organizations WHERE id = ${req.veltrixUser.organizationId} FOR UPDATE`,
+        txn`WITH deleted AS (
+          DELETE FROM sf_org_members
+          WHERE organization_id = ${req.veltrixUser.organizationId}
+            AND user_id = ${targetUserId}
+            AND role <> 'owner'
+            AND (${req.veltrixUser.organizationRole === 'owner'} OR role <> 'admin')
+          RETURNING user_id
+        ), logged AS (
+          INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'workspace.member_removed', 'user', ${targetUserId},
+            ${req.veltrixUser.organizationId}, '{"membershipRemoved":true}'::jsonb
+          FROM deleted RETURNING id
+        )
+        SELECT deleted.user_id FROM deleted LEFT JOIN logged ON true`
+      ]) as any[];
+      if (!deletedRows.length) return res.status(404).json({ error: 'Member not found or protected workspace administrator.' });
+      res.json({ success: true, id: targetUserId });
+    } catch {
+      res.status(500).json({ error: 'Unable to remove workspace member.' });
     }
   });
 
@@ -1274,9 +1982,9 @@ export async function createApp() {
       };
       const db = await getDatabase();
       const competitorRows = (await db`
-        INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, profile)
-        VALUES (${randomUUID()}, ${user.id}, ${name}, ${website}, '', ${JSON.stringify({ positioning: snapshot.positioning })}::jsonb)
-        ON CONFLICT (owner_user_id, website) DO UPDATE SET
+        INSERT INTO sf_competitors (id, organization_id, name, website, industry, profile)
+        VALUES (${randomUUID()}, ${user.organizationId}, ${name}, ${website}, '', ${JSON.stringify({ positioning: snapshot.positioning })}::jsonb)
+        ON CONFLICT (organization_id, website) DO UPDATE SET
           name = EXCLUDED.name,
           profile = sf_competitors.profile || EXCLUDED.profile,
           updated_at = now()
@@ -1286,7 +1994,7 @@ export async function createApp() {
       if (!competitorId) throw new Error('Could not create or load the saved competitor record.');
       const previousRows = (await db`
         SELECT snapshot FROM sf_competitor_snapshots
-        WHERE competitor_id = ${competitorId} AND owner_user_id = ${user.id}
+        WHERE competitor_id = ${competitorId} AND organization_id = ${user.organizationId}
         ORDER BY analyzed_at DESC
         LIMIT 1
       `) as any[];
@@ -1297,9 +2005,9 @@ export async function createApp() {
       const sourcePages = pages.map(page => ({ kind: page.kind, url: page.url, title: page.title }));
       await db`
         INSERT INTO sf_competitor_snapshots
-          (id, owner_user_id, competitor_id, company, website, summary, snapshot, changes, source_pages, snapshot_hash, analyzed_at)
+          (id, organization_id, competitor_id, company, website, summary, snapshot, changes, source_pages, snapshot_hash, analyzed_at)
         VALUES (
-          ${snapshotId}, ${user.id}, ${competitorId}, ${name}, ${website},
+          ${snapshotId}, ${user.organizationId}, ${competitorId}, ${name}, ${website},
           ${typeof parsed.summary === 'string' ? parsed.summary.slice(0, 1800) : 'Multi-page competitor scan completed.'},
           ${JSON.stringify(snapshot)}::jsonb, ${JSON.stringify(changes)}::jsonb,
           ${JSON.stringify(sourcePages)}::jsonb, ${snapshotHash}, now()
@@ -1337,7 +2045,7 @@ export async function createApp() {
       const rows = (await db`
         SELECT id, competitor_id, company, website, summary, snapshot, changes, source_pages, analyzed_at
         FROM sf_competitor_snapshots
-        WHERE owner_user_id = ${req.veltrixUser.id}
+        WHERE organization_id = ${req.veltrixUser.organizationId}
         ORDER BY analyzed_at DESC
         LIMIT 100
       `) as any[];
@@ -1381,9 +2089,9 @@ export async function createApp() {
       const db = await getDatabase();
       const rows = (await db`
         SELECT c.id, c.name, c.website, c.industry, c.notes, c.created_at, c.updated_at,
-          (SELECT COUNT(*)::int FROM sf_research_reports r WHERE r.competitor_id = c.id AND r.owner_user_id = ${req.veltrixUser.id}) AS report_count
+          (SELECT COUNT(*)::int FROM sf_research_reports r WHERE r.competitor_id = c.id AND r.organization_id = ${req.veltrixUser.organizationId}) AS report_count
         FROM sf_competitors c
-        WHERE c.owner_user_id = ${req.veltrixUser.id}
+        WHERE c.organization_id = ${req.veltrixUser.organizationId}
         ORDER BY c.updated_at DESC
         LIMIT 200
       `) as any[];
@@ -1403,9 +2111,9 @@ export async function createApp() {
       const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 4000) : '';
       const db = await getDatabase();
       const rows = (await db`
-        INSERT INTO sf_competitors (id, owner_user_id, name, website, industry, notes)
-        VALUES (${randomUUID()}, ${req.veltrixUser.id}, ${name}, ${website}, ${industry}, ${notes})
-        ON CONFLICT (owner_user_id, website) DO UPDATE SET
+        INSERT INTO sf_competitors (id, organization_id, name, website, industry, notes)
+        VALUES (${randomUUID()}, ${req.veltrixUser.organizationId}, ${name}, ${website}, ${industry}, ${notes})
+        ON CONFLICT (organization_id, website) DO UPDATE SET
           name = EXCLUDED.name,
           industry = EXCLUDED.industry,
           notes = EXCLUDED.notes,
@@ -1434,7 +2142,7 @@ export async function createApp() {
           industry = COALESCE(${industry}, industry),
           notes = COALESCE(${notes}, notes),
           updated_at = now()
-        WHERE id = ${id} AND owner_user_id = ${req.veltrixUser.id}
+        WHERE id = ${id} AND organization_id = ${req.veltrixUser.organizationId}
         RETURNING id, name, website, industry, notes, created_at, updated_at
       `) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Saved competitor not found.' });
@@ -1447,7 +2155,7 @@ export async function createApp() {
   app.delete('/api/saved-competitors/:id', async (req: any, res) => {
     try {
       const db = await getDatabase();
-      const rows = (await db`DELETE FROM sf_competitors WHERE id = ${String(req.params.id || '').slice(0, 80)} AND owner_user_id = ${req.veltrixUser.id} RETURNING id`) as any[];
+      const rows = (await db`DELETE FROM sf_competitors WHERE id = ${String(req.params.id || '').slice(0, 80)} AND organization_id = ${req.veltrixUser.organizationId} RETURNING id`) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Saved competitor not found.' });
       res.json({ success: true, id: rows[0].id });
     } catch (error: any) {
@@ -1462,7 +2170,7 @@ export async function createApp() {
         SELECT id, competitor_id, company, url, title, description, summary,
           signals, strengths, risks, evidence, source, model, analyzed_at
         FROM sf_research_reports
-        WHERE owner_user_id = ${req.veltrixUser.id}
+        WHERE organization_id = ${req.veltrixUser.organizationId}
         ORDER BY analyzed_at DESC
         LIMIT 100
       `) as any[];
@@ -1476,7 +2184,7 @@ export async function createApp() {
   app.delete('/api/research-reports/:id', async (req: any, res) => {
     try {
       const db = await getDatabase();
-      const rows = (await db`DELETE FROM sf_research_reports WHERE id = ${String(req.params.id || '').slice(0, 80)} AND owner_user_id = ${req.veltrixUser.id} RETURNING id`) as any[];
+      const rows = (await db`DELETE FROM sf_research_reports WHERE id = ${String(req.params.id || '').slice(0, 80)} AND organization_id = ${req.veltrixUser.organizationId} RETURNING id`) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Research report not found.' });
       res.json({ success: true, id: rows[0].id });
     } catch (error: any) {

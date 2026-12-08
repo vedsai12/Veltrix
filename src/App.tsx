@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { Activity, Command, LayoutDashboard, Users, Zap, Layers3, Radio, Settings, RefreshCw, Search, ArrowRight, Database, LogOut } from 'lucide-react';
+import { Activity, Command, LayoutDashboard, Users, Zap, Layers3, Radio, Settings, RefreshCw, Search, ArrowRight, Database, LogOut, Shield } from 'lucide-react';
 import { SignalProvider, useSignal } from './context/SignalContext';
 import { AuthPage, AuthUser } from './components/AuthPage';
 import { VeltrixLanding } from './components/VeltrixLanding';
@@ -12,8 +12,10 @@ const SignalsView = React.lazy(() => loadWorkspaceScreens().then(module => ({ de
 const BattleCardsView = React.lazy(() => loadWorkspaceScreens().then(module => ({ default: module.BattleCardsView })));
 const LiveFeedView = React.lazy(() => loadWorkspaceScreens().then(module => ({ default: module.LiveFeedView })));
 const SettingsView = React.lazy(() => loadWorkspaceScreens().then(module => ({ default: module.SettingsView })));
+const AdminDashboard = React.lazy(() => import('./components/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
+const TeamDashboard = React.lazy(() => import('./components/AdminDashboard').then(module => ({ default: module.TeamDashboard })));
 
-type TabId = 'dashboard' | 'competitors' | 'signals' | 'battlecards' | 'livefeed' | 'settings';
+type TabId = 'dashboard' | 'competitors' | 'signals' | 'battlecards' | 'livefeed' | 'settings' | 'admin' | 'team';
 const tabs: { id: TabId; label: string; shortLabel: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Overview', shortLabel: 'Overview', icon: <LayoutDashboard size={15} /> },
   { id: 'competitors', label: 'Competitors', shortLabel: 'Competitors', icon: <Users size={15} /> },
@@ -24,7 +26,8 @@ const tabs: { id: TabId; label: string; shortLabel: string; icon: React.ReactNod
 ];
 const titles: Record<TabId, string> = {
   dashboard: 'Overview', competitors: 'Competitor intelligence', signals: 'Buying signals',
-  battlecards: 'Sales battlecards', livefeed: 'Research activity', settings: 'Workspace settings'
+  battlecards: 'Sales battlecards', livefeed: 'Research activity', settings: 'Workspace settings',
+  admin: 'Platform administration', team: 'Team management'
 };
 
 function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
@@ -56,14 +59,21 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const filteredTabs = tabs.filter(tab => tab.label.toLowerCase().includes(commandQuery.toLowerCase()));
+  const workspaceTabs = [
+    ...tabs,
+    ...(user.systemRole === 'super_admin' ? [{ id: 'admin' as TabId, label: 'Administration', shortLabel: 'Admin', icon: <Shield size={15} /> }] : []),
+    ...(user.organizationRole === 'owner' || user.organizationRole === 'admin' ? [{ id: 'team' as TabId, label: 'Team management', shortLabel: 'Team', icon: <Users size={15} /> }] : [])
+  ];
+  const filteredTabs = workspaceTabs.filter(tab => tab.label.toLowerCase().includes(commandQuery.toLowerCase()));
   const renderPage = () => {
     switch (currentTab) {
       case 'competitors': return <CompetitorsView />;
       case 'signals': return <SignalsView />;
       case 'battlecards': return <BattleCardsView />;
       case 'livefeed': return <LiveFeedView />;
-      case 'settings': return <SettingsView />;
+      case 'settings': return <SettingsView user={user} />;
+      case 'admin': return user.systemRole === 'super_admin' ? <AdminDashboard /> : <DashboardView onNavTab={setCurrentTab} />;
+      case 'team': return user.organizationRole === 'owner' || user.organizationRole === 'admin' ? <TeamDashboard /> : <DashboardView onNavTab={setCurrentTab} />;
       default: return <DashboardView onNavTab={setCurrentTab} />;
     }
   };
@@ -95,7 +105,7 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
           <small>WORKSPACE</small>
         </a>
         <nav className="vx-workspace-tabs" aria-label="Workspace navigation">
-          {tabs.map(tab => <button key={tab.id} className={currentTab === tab.id ? 'active' : ''} onClick={() => setCurrentTab(tab.id)}>
+          {workspaceTabs.map(tab => <button key={tab.id} className={currentTab === tab.id ? 'active' : ''} onClick={() => setCurrentTab(tab.id)}>
             {tab.icon}<span>{tab.shortLabel}</span>
             {currentTab === tab.id ? <i className="vx-tab-indicator" /> : null}
           </button>)}
@@ -118,7 +128,7 @@ function ConsoleLayout({ user, onLogout }: { user: AuthUser; onLogout: () => voi
               <Search size={15} /><span>Search or jump to…</span><kbd><Command size={11} /> K</kbd>
             </button>
             <span className={'connection-pill ' + (apiHealthy ? 'connection-ok' : 'connection-warn')}><span className="connection-dot" />{apiHealthy ? 'Systems online' : 'Checking systems'}</span>
-            <span className="preview-pill"><Database size={12} />{status?.dataSource?.includes('sample') ? 'Preview data' : 'Live sources'}</span>
+            <span className="preview-pill"><Database size={12} />Workspace</span>
             <button className="icon-button" onClick={() => void refreshData()} disabled={refreshing} aria-label="Refresh workspace data" title="Refresh workspace data"><RefreshCw size={16} className={refreshing ? 'spin' : ''} /></button>
           </div>
         </header>
@@ -163,6 +173,10 @@ export default function App() {
     let active = true;
     const handleHashChange = async () => {
       const hash = window.location.hash;
+      if (new URLSearchParams(window.location.search).has('reset')) {
+        setViewMode('login');
+        return;
+      }
       if (hash === '#console') {
         setViewMode('loading');
         try {

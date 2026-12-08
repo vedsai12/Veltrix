@@ -1,4 +1,4 @@
-import serverBundle from '../../server-build/server.cjs';
+import serverBundle from '../../../server-build/server.cjs';
 
 const createApp = (serverBundle as any).createApp as () => Promise<any>;
 let appPromise: ReturnType<typeof createApp> | undefined;
