@@ -488,6 +488,7 @@ type DatabaseQuery = ReturnType<typeof neon>;
 let databaseClient: DatabaseQuery | null = null;
 let databaseSchemaPromise: Promise<void> | null = null;
 let legacyOwnershipMigrationComplete = false;
+let legacyOwnershipMigrationAdminUserId = '';
 
 function databaseConnectionString(): string | undefined {
   // Preview must never fall back to the shared Production database credentials.
@@ -624,6 +625,1445 @@ async function getDatabase(): Promise<DatabaseQuery> {
       await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_owner_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_schema_migrations (
+        migration_key text PRIMARY KEY,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE OR REPLACE FUNCTION veltrix_apply_tenant_ownership_migration(configured_admin_user_id text)
+      RETURNS void
+      LANGUAGE plpgsql
+      AS $veltrix_migration$
+      DECLARE
+        user_row record;
+        v_organization_id text;
+        v_user_count integer;
+        v_only_user_id text;
+      BEGIN
+        -- A transaction-scoped advisory lock serializes migration across cold Vercel instances.
+        PERFORM pg_advisory_xact_lock(72412026, 1);
+
+        IF NOT EXISTS (
+          SELECT 1 FROM sf_schema_migrations WHERE migration_key = 'tenant_ownership_v1'
+        ) THEN
+          FOR user_row IN SELECT id, full_name FROM sf_users ORDER BY created_at ASC LOOP
+            SELECT organization_id INTO v_organization_id
+            FROM sf_org_members
+            WHERE user_id = user_row.id AND status = 'active'
+            ORDER BY created_at ASC
+            LIMIT 1;
+
+            IF v_organization_id IS NULL THEN
+              v_organization_id := 'personal-' || user_row.id;
+              INSERT INTO sf_organizations (id, name, slug, created_by)
+              VALUES (
+                v_organization_id,
+                substring(COALESCE(NULLIF(btrim(user_row.full_name), ''), 'My') from 1 for 72) || ' Workspace',
+                'workspace-' || substring(md5(user_row.id) from 1 for 16),
+                user_row.id
+              )
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
+              VALUES ('personal-member-' || user_row.id, v_organization_id, user_row.id, 'owner', 'active')
+              ON CONFLICT (organization_id, user_id) DO NOTHING;
+            END IF;
+
+            UPDATE sf_competitors
+            SET organization_id = v_organization_id
+            WHERE owner_user_id = user_row.id AND organization_id IS NULL;
+            UPDATE sf_research_reports
+            SET organization_id = v_organization_id
+            WHERE owner_user_id = user_row.id AND organization_id IS NULL;
+            UPDATE sf_competitor_snapshots
+            SET organization_id = v_organization_id
+            WHERE owner_user_id = user_row.id AND organization_id IS NULL;
+
+            -- Keep legacy owner columns populated for compatibility with the prior release.
+            UPDATE sf_competitors
+            SET owner_user_id = user_row.id
+            WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+            UPDATE sf_research_reports
+            SET owner_user_id = user_row.id
+            WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+            UPDATE sf_competitor_snapshots
+            SET owner_user_id = user_row.id
+            WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+          END LOOP;
+
+          SELECT COUNT(*)::integer, MIN(id) INTO v_user_count, v_only_user_id FROM sf_users;
+          IF v_user_count = 1 THEN
+            SELECT organization_id INTO v_organization_id
+            FROM sf_org_members
+            WHERE user_id = v_only_user_id
+            ORDER BY created_at ASC
+            LIMIT 1;
+
+            IF v_organization_id IS NOT NULL THEN
+              UPDATE sf_competitors SET organization_id = v_organization_id
+              WHERE owner_user_id IS NULL AND organization_id IS NULL;
+              UPDATE sf_research_reports SET organization_id = v_organization_id
+              WHERE owner_user_id IS NULL AND organization_id IS NULL;
+              UPDATE sf_competitor_snapshots SET organization_id = v_organization_id
+              WHERE owner_user_id IS NULL AND organization_id IS NULL;
+
+              UPDATE sf_competitors SET owner_user_id = v_only_user_id
+              WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+              UPDATE sf_research_reports SET owner_user_id = v_only_user_id
+              WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+              UPDATE sf_competitor_snapshots SET owner_user_id = v_only_user_id
+              WHERE organization_id = v_organization_id AND owner_user_id IS NULL;
+            END IF;
+          ELSIF v_user_count > 1 THEN
+            RAISE NOTICE 'VELTRIX has unassigned legacy records; they remain hidden until ownership is reviewed.';
+          END IF;
+
+          INSERT INTO sf_schema_migrations (migration_key)
+          VALUES ('tenant_ownership_v1')
+          ON CONFLICT (migration_key) DO NOTHING;
+        END IF;
+
+        -- Keep Super Admin provisioning responsive to an environment-variable change.
+        IF COALESCE(configured_admin_user_id, '') <> '' THEN
+          UPDATE sf_users
+          SET system_role = 'user'
+          WHERE system_role = 'super_admin' AND id <> configured_admin_user_id;
+          UPDATE sf_users
+          SET system_role = 'super_admin'
+          WHERE id = configured_admin_user_id;
+        END IF;
+      END;
+      $veltrix_migrationimport express from 'express';
+import path from 'path';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, Type } from '@google/genai';
+import { neon } from '@neondatabase/serverless';
+import dotenv from 'dotenv';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { Competitor, BuyingSignal, IntelligenceLog, BattleCard, RealtimeFeedEvent } from './src/types';
+
+// Load local development settings without replacing variables provided by Vercel or the host.
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+
+// Declare initial internal state
+let competitors: Competitor[] = [
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    website: 'openai.com',
+    industry: 'Artificial Intelligence',
+    employeesCount: 1650,
+    pricingPlans: [
+      { name: 'Plus', price: '$20', period: 'monthly' },
+      { name: 'Pro', price: '$200', period: 'monthly' },
+      { name: 'Enterprise', price: 'Contact Sales', period: 'custom' }
+    ],
+    features: ['GPT-4o API', 'Embeddings', 'Custom GPTs', 'Assistants API', 'DALL-E 3', 'Realtime Audio API'],
+    hiringStatus: 'High Volume',
+    hiringStats: { engineering: 45, sales: 22, marketing: 12, others: 15 },
+    recentHiringAlert: 'Surge in Research & Development hires within Reasoning/O1 architectures',
+    techStack: ['Python', 'Kubernetes', 'PyTorch', 'Rust', 'Next.js', 'Redis'],
+    marketCapOrFunding: '$150B Valuation',
+    sentimentScore: 84,
+    sentimentTimeline: [
+      { month: 'Jan', score: 80 },
+      { month: 'Feb', score: 82 },
+      { month: 'Mar', score: 85 },
+      { month: 'Apr', score: 81 },
+      { month: 'May', score: 84 }
+    ],
+    launches: [
+      { title: 'GPT-4o mini launch', date: '2025-07-18', impact: 'high' },
+      { title: 'Realtime Voice WebAPI rollout', date: '2025-10-02', impact: 'medium' },
+      { title: 'SearchGPT Live deployment', date: '2026-02-14', impact: 'high' }
+    ],
+    tags: ['Market Leader', 'API Powerhouse', 'LLM Provider']
+  },
+  {
+    id: 'perplexity',
+    name: 'Perplexity AI',
+    website: 'perplexity.ai',
+    industry: 'AI Search & Enterprise Search',
+    employeesCount: 220,
+    pricingPlans: [
+      { name: 'Free', price: '$0', period: 'monthly' },
+      { name: 'Pro', price: '$20', period: 'monthly' },
+      { name: 'Enterprise Pro', price: '$40', period: 'monthly' }
+    ],
+    features: ['Pro Search', 'Copilot System', 'Internal File Semantic Search', 'Multi-Model Switcher', 'Pages Publisher'],
+    hiringStatus: 'Active',
+    hiringStats: { engineering: 15, sales: 18, marketing: 8, others: 4 },
+    recentHiringAlert: 'Expanding Enterprise Account Executives in NYC and West Coast hubs',
+    techStack: ['Node.js', 'React', 'ElasticSearch', 'PyTorch', 'PostgreSQL', 'AWS'],
+    marketCapOrFunding: '$9B Valuation',
+    sentimentScore: 78,
+    sentimentTimeline: [
+      { month: 'Jan', score: 72 },
+      { month: 'Feb', score: 75 },
+      { month: 'Mar', score: 79 },
+      { month: 'Apr', score: 77 },
+      { month: 'May', score: 78 }
+    ],
+    launches: [
+      { title: 'Perplexity Finance Analysis Center', date: '2025-11-20', impact: 'medium' },
+      { title: 'Shopping Grounding Pro API', date: '2026-01-10', impact: 'high' },
+      { title: 'Perplexity Enterprise Pro v2', date: '2026-04-05', impact: 'high' }
+    ],
+    tags: ['Search Grounding', 'Disruptor', 'Ad Network']
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor (Anysphere)',
+    website: 'cursor.com',
+    industry: 'AI Code Editors',
+    employeesCount: 65,
+    pricingPlans: [
+      { name: 'Hobby', price: '$0', period: 'monthly' },
+      { name: 'Pro', price: '$20', period: 'monthly' },
+      { name: 'Business', price: '$40', period: 'monthly' }
+    ],
+    features: ['Tab autocomplete', 'Composer multi-file edit', 'Smart Context indexing', 'Custom model endpoints', 'SSH integrations'],
+    hiringStatus: 'Highly Selective',
+    hiringStats: { engineering: 12, sales: 3, marketing: 1, others: 2 },
+    recentHiringAlert: 'Targeting elite systems engineers and compiler experts',
+    techStack: ['C++', 'TypeScript', 'Rust', 'VS Code Fork', 'Go', 'Docker'],
+    marketCapOrFunding: '$2.5B Valuation',
+    sentimentScore: 95,
+    sentimentTimeline: [
+      { month: 'Jan', score: 90 },
+      { month: 'Feb', score: 92 },
+      { month: 'Mar', score: 95 },
+      { month: 'Apr', score: 94 },
+      { month: 'May', score: 95 }
+    ],
+    launches: [
+      { title: 'Composer v3 with Parallel Editing', date: '2025-08-30', impact: 'high' },
+      { title: 'Team Space Isolation Framework', date: '2025-12-05', impact: 'medium' },
+      { title: 'Cursor Agent Terminal execution', date: '2026-03-22', impact: 'high' }
+    ],
+    tags: ['Developer Favorite', 'SaaS Editor', 'Fast Execution']
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    website: 'anthropic.com',
+    industry: 'AI Research & Safety',
+    employeesCount: 950,
+    pricingPlans: [
+      { name: 'Claude Pro', price: '$20', period: 'monthly' },
+      { name: 'Claude Team', price: '$30', period: 'monthly' },
+      { name: 'Enterprise', price: 'Custom Pricing', period: 'custom' }
+    ],
+    features: ['Claude 3.5 Sonnet', 'Claude 3 Opus', 'Claude Artifacts', 'Computer Use API', 'Projects & Shared Context', 'JSON Validation Output'],
+    hiringStatus: 'Steady Growth',
+    hiringStats: { engineering: 32, sales: 14, marketing: 6, others: 10 },
+    recentHiringAlert: 'Hiring Product Specialists to compete with OpenAI Assistants pricing',
+    techStack: ['Python', 'TypeScript', 'Rust', 'JAX', 'S3', 'Kubernetes'],
+    marketCapOrFunding: '$45B Valuation',
+    sentimentScore: 89,
+    sentimentTimeline: [
+      { month: 'Jan', score: 85 },
+      { month: 'Feb', score: 87 },
+      { month: 'Mar', score: 88 },
+      { month: 'Apr', score: 89 },
+      { month: 'May', score: 89 }
+    ],
+    launches: [
+      { title: 'Claude 3.5 Sonnet Upgrade', date: '2025-06-20', impact: 'high' },
+      { title: 'Computer Use API integration', date: '2025-10-22', impact: 'high' },
+      { title: 'Claude Artifacts Enterprise Shared Space', date: '2026-02-03', impact: 'medium' }
+    ],
+    tags: ['Safety First', 'Elite Reasoning', 'Code Specialist']
+  }
+];
+
+let buyingSignals: BuyingSignal[] = [
+  {
+    id: 'sig-1',
+    companyName: 'Salesforce Inc.',
+    domain: 'salesforce.com',
+    industry: 'Enterprise Software & CRM',
+    signals: [
+      'Posted 14 new Senior Engineers vacancies requiring advanced Claude 3.5 API and orchestration skills.',
+      'Mentioned intent to deploy 100+ task-specific agent workflows in latest earnings transcript.',
+      'Reduced contract size with custom system-integrator consultancy'
+    ],
+    urgencyScore: 92,
+    confidenceScore: 88,
+    opportunityValue: 450000,
+    keyDecisionMakers: [
+      { name: 'Marc Benioff', title: 'CEO' },
+      { name: 'Clara Shih', title: 'CEO of Salesforce AI' }
+    ],
+    flag: 'hiring_surge',
+    date: '2026-05-27',
+    reasoning: 'The combination of executive language in public transcripts and dynamic hiring of agents-engineers demonstrates a heavy buy-intent for enterprise GTM automation tools.',
+    recommendations: [
+      'Send tailored battle card showing our custom agent deployment velocities compared to internal standard development.',
+      'Contact the Engineering directors with pre-prepared prototype integration blueprint.'
+    ]
+  },
+  {
+    id: 'sig-2',
+    companyName: 'Goldman Sachs Group',
+    domain: 'goldmansachs.com',
+    industry: 'Investment Banking & Finance',
+    signals: [
+      'Migrated internal research pipeline from standard web feeds to active search grounding APIs.',
+      'Formed dedicated AI CoE (Center of Excellence) headed by new VP of Automation.',
+      'Unusual search traffic spike on alternative database infrastructure'
+    ],
+    urgencyScore: 85,
+    confidenceScore: 90,
+    opportunityValue: 1200000,
+    keyDecisionMakers: [
+      { name: 'David Solomon', title: 'CEO' },
+      { name: 'Marco Argenti', title: 'Chief Information Officer' }
+    ],
+    flag: 'tech_stack_migration',
+    date: '2026-05-26',
+    reasoning: 'Goldman Sachs is standardizing their backend AI grounding queries and requires robust SERP scraping and real-time enterprise monitoring capabilities to avoid halucination.',
+    recommendations: [
+      'Highlight our Bright Data live scraping integrations which ensure clean, licensed pipeline retrieval.',
+      'Initiate enterprise sandbox trial offer directly to the CIO office.'
+    ]
+  },
+  {
+    id: 'sig-3',
+    companyName: 'Snowflake Inc.',
+    domain: 'snowflake.com',
+    industry: 'Data Cloud & Storage',
+    signals: [
+      'Recruited 2 principal product leaders directly from OpenAI competitive intelligence sales team.',
+      'Launched cloud-agent sandbox for internal corporate strategy analysis.',
+      'Expanded internal tools budget authorization by 35%'
+    ],
+    urgencyScore: 78,
+    confidenceScore: 82,
+    opportunityValue: 350000,
+    keyDecisionMakers: [
+      { name: 'Sridhar Ramaswamy', title: 'CEO' },
+      { name: 'Christian Kleinerman', title: 'EVP of Product Management' }
+    ],
+    flag: 'exec_hire',
+    date: '2026-05-25',
+    reasoning: 'Snowflake is assembling tools to defend and expand its transactional analytics core against competing data lake-houses. Exec-level hires indicate strategic platform migration decisions.',
+    recommendations: [
+      'Pitch custom market-intelligence dashboard API to competitive intelligence staff.',
+      'Focus demos on agentic research capabilities for faster tactical intelligence parsing.'
+    ]
+  },
+  {
+    id: 'sig-4',
+    companyName: 'Stripe, Inc.',
+    domain: 'stripe.com',
+    industry: 'Financial Technology / Payments',
+    signals: [
+      'Raised $1.2B strategic expansion debt round focused on AI billing systems.',
+      'Internal engineering teams spike queries regarding browser scraping automation licenses.',
+      'Registered domain names indicating localized competitor research project'
+    ],
+    urgencyScore: 96,
+    confidenceScore: 95,
+    opportunityValue: 750000,
+    keyDecisionMakers: [
+      { name: 'Patrick Collison', title: 'Co-Founder & CEO' },
+      { name: 'Will Gaybrick', title: 'President of Product & Business' }
+    ],
+    flag: 'funding_round',
+    date: '2026-05-28',
+    reasoning: 'Stripe is deploying high-performance intelligence loops. The presence of strategic capital and scraping inquiries signals high propensity to license premium GTM intelligence tools.',
+    recommendations: [
+      'Deploy the SignalForge Enterprise GTM API demo to Stripe Strategy team.',
+      'Promote custom Battle Cards highlighting automated objections updates for sales.'
+    ]
+  }
+];
+
+let battleCards: BattleCard[] = [
+  {
+    id: 'openai',
+    competitorName: 'OpenAI',
+    positioningSummary: 'Positioned as the definitive global pioneer of foundation models and API-driven enterprise intelligence ecosystems. Strengths in sheer capital, state-of-the-art reasoning, and deep developer mindshare.',
+    strengths: [
+      'Absolute market dominance with GPT-4o, O1, and O3 models.',
+      'Immense developer ecosystem and partner integrations (Microsoft Azure standard).',
+      'Advanced multimodal functionalities including raw speech streaming and high-quality vision.',
+      'Exceptional performance on generic math, logic, and reasoning benchmarks.'
+    ],
+    weaknesses: [
+      'Extremely high rate of model depreciation, leading to constant technical debt for clients.',
+      'Complex enterprise pricing structure with variable token costs and rate limit tiers.',
+      'Opaque data safety governance concerns; high enterprise security audit latency.',
+      'Lack of real-time web-scraping grounding license packages out of the box.'
+    ],
+    keyDifferentiators: [
+      'Unique pioneer capability (GPT Assistants API context memory).',
+      'Strong enterprise security standard through custom Dedicated Instance deployments.'
+    ],
+    objectionHandling: [
+      {
+        objection: 'Our team prefers standardizing everything directly with OpenAI APIs for reliability.',
+        counterPitch: 'OpenAI is a foundation. SignalForge AI layers custom Bright Data scraping, agent-specific battlecards, and custom real-time memory on top. Standard OpenAI requires weeks of specialized code to fetch live data without rate bottlenecks.'
+      },
+      {
+        objection: 'Claude 3.5 Sonnet results are better for our developers than GPT-4o.',
+        counterPitch: 'SignalForge is model-agnostic. We harness OpenAI, Gemini, and Claude simultaneously, routing tasks to the optimal model so you never have to pick an exclusive provider.'
+      }
+    ],
+    positioningStrategy: 'Highlight our deep, out-of-the-box browser crawling capabilities that OpenAI lacks. Sell the GTM workflow and the direct competitive visualizations, rather than general intelligence APIs.',
+    aiRecommendations: [
+      'Target sales reps frustrated by GPT static limits.',
+      'Offer zero-risk pilot showcasing instantaneous PDF search comparisons with real-time pricing data and custom battle cards.'
+    ]
+  },
+  {
+    id: 'perplexity',
+    competitorName: 'Perplexity AI',
+    positioningSummary: 'Enterprise-grade search engine looking to replace legacy information gatherers, financial research portals, and GTM query hubs with synthesized grounded pages.',
+    strengths: [
+      'Industry-leading retrieval speed and beautiful human-level search summarizations.',
+      'Dynamic multi-model fallback options (Claude, GPT, Mistral).',
+      'Lower enterprise subscription tier limits than custom database setups.'
+    ],
+    weaknesses: [
+      'Limited workflow support; provides an answer but does not build operational assets like direct Battlecards.',
+      'Severe scraping resistance issues and copyright litigation risks.',
+      'Cannot run automated continuous GTM cron agents that output alerts into CRMs.'
+    ],
+    keyDifferentiators: [
+      'Clean citational tracing of web material.',
+      'Excellent financial metrics UI grounding with Perplexity Finance.'
+    ],
+    objectionHandling: [
+      {
+        objection: 'We already license Perplexity Enterprise Pro for our entire competitive marketing team.',
+        counterPitch: 'Perplexity is a search box. It sits passively waiting for queries. SignalForge AI is a forge of continuous autonomous agents. It crawler-scrapes your competitors daily and pushes live Slack/CRM alerts automatically.'
+      }
+    ],
+    positioningStrategy: 'Frames Perplexity as a research tool for search, and SignalForge AI as an active revenue-driving machine. Show clients how our automated battlecards integrate directly into HubSpot and Salesforce.',
+    aiRecommendations: [
+      'Demonstrate how SignalForge alerts trigger on competitor core pricing model changes before any analyst runs a manual search.'
+    ]
+  }
+];
+
+let intelligenceLogs: IntelligenceLog[] = [
+  {
+    id: 'log-1',
+    type: 'pricing',
+    title: 'Cursor Pricing Plan Adjustment Detected',
+    text: 'Cursor updated their "Business" tier description. Added deep compiler-level isolation and enterprise SAML credentials as default features. Monthly cost remains $40, but strict high-speed usage limits were capped at 500 fast requests prior to throttling.',
+    competitorName: 'Cursor (Anysphere)',
+    timestamp: '10 Mins Ago',
+    severity: 'high',
+    source: 'Bright Data Scraper'
+  },
+  {
+    id: 'log-2',
+    type: 'launch',
+    title: 'OpenAI SearchGPT Integration in ChatGPT Plus',
+    text: 'Bright Data SERP crawls indicate SearchGPT widgets now take absolute precedence for query intents associated with commercial retail products, impacting high-volume e-commerce organic placement.',
+    competitorName: 'OpenAI',
+    timestamp: '45 Mins Ago',
+    severity: 'medium',
+    source: 'Bright Data SERP'
+  },
+  {
+    id: 'log-3',
+    type: 'hiring',
+    title: 'Anthropic Hiring Spurt in Sales Operations',
+    text: 'Detected 9 new job postings for Claude Enterprise Sales Operations Leads across Paris, London, and Munich, pointing to aggressive expansion into European mid-market accounts.',
+    competitorName: 'Anthropic',
+    timestamp: '2 Hours Ago',
+    severity: 'high',
+    source: 'Bright Data Browser'
+  },
+  {
+    id: 'log-4',
+    type: 'sentiment',
+    title: 'Perplexity Search Bias Sentiment Shift',
+    text: 'Analyzed 120 social citations regarding Perplexity Pages citations. Overall sentiment ticked down slightly (-4%) due to developer complaints of source citation duplication.',
+    competitorName: 'Perplexity AI',
+    timestamp: '5 Hours Ago',
+    severity: 'info',
+    source: 'SignalForge AI Agent'
+  }
+];
+
+// Active Alert list for UI
+let alerts: RealtimeFeedEvent[] = [
+  {
+    id: 'alert-1',
+    type: 'signal_detected',
+    message: 'CRITICAL BUYING SIGNAL: Stripe deployed browser crawler exploration licenses.',
+    timestamp: 'Just Now',
+    payload: { company: 'Stripe', score: 96 }
+  },
+  {
+    id: 'alert-2',
+    type: 'battlecard_updated',
+    message: 'AUTOMATED BATTLE CARD: OpenAI position updated for SearchGPT live deployments.',
+    timestamp: '3 Mins Ago',
+    payload: { competitor: 'OpenAI' }
+  },
+  {
+    id: 'alert-3',
+    type: 'scraping_success',
+    message: 'Bright Data Scraper successfully extracted pricing index for cursor.com.',
+    timestamp: '10 Mins Ago'
+  }
+];
+
+// Bright Data configurations
+function isPrivateAddress(address: string): boolean {
+  if (isIP(address) === 4) { const p = address.split('.').map(Number); return p[0] === 10 || p[0] === 127 || p[0] === 0 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || p[0] >= 224; }
+  if (isIP(address) === 6) { const a = address.toLowerCase(); return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe80:') || a.startsWith('::ffff:127.'); }
+  return true;
+}
+async function assertPublicTarget(target: URL): Promise<void> {
+  if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) throw new Error('Use a public HTTP or HTTPS URL without embedded credentials.');
+  const host = target.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) throw new Error('Private and local network targets are not allowed.');
+  const records = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+  if (!records.length || records.some(r => isPrivateAddress(r.address))) throw new Error('The target must resolve to a public internet address.');
+}
+async function retrievePublicPage(input: string): Promise<{url:string;html:string}> {
+  let target = new URL(input);
+  for (let i=0;i<=3;i++) {
+    await assertPublicTarget(target);
+    const response = await fetch(target, { redirect:'manual', signal:AbortSignal.timeout(12000), headers:{'User-Agent':'SignalForgeAI-Research/1.0','Accept':'text/html,application/xhtml+xml'} });
+    if ([301,302,303,307,308].includes(response.status)) { const loc=response.headers.get('location'); if (!loc || i===3) throw new Error('The website redirected too many times.'); target=new URL(loc,target); continue; }
+    if (!response.ok) throw new Error(`Website returned HTTP ${response.status}.`);
+    const type=response.headers.get('content-type')||'';
+    if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) throw new Error('The supplied URL did not return an HTML page.');
+    if (Number(response.headers.get('content-length')||0)>1500000) throw new Error('The page is too large to analyze (limit 1.5 MB).');
+    return {url:target.toString(),html:(await response.text()).slice(0,1500000)};
+  }
+  throw new Error('Unable to retrieve the target website.');
+}
+function extractPageText(html:string) {
+  const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').trim().slice(0,240);
+  const description=(html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1]||html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)?.[1]||'').slice(0,500);
+  const text=html.replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<(br|p|div|li|h[1-6]|section|article)[^>]*>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/\s+/g,' ').trim();
+  return {title,description,text:text.slice(0,18000)};
+}
+
+// Lazy initialization of Gemini
+let aiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI {
+  if (!aiClient) {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) {
+      throw new Error('GEMINI_API_KEY is not defined. Please add your key in the Secrets panel.');
+    }
+    aiClient = new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build'
+        }
+      }
+    });
+  }
+  return aiClient;
+}
+
+async function generateResearchWithFallback(ai: GoogleGenAI, prompt: string) {
+  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  let lastError: any;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const completion = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: { responseMimeType: 'application/json' }
+        });
+        return { completion, model };
+      } catch (error: any) {
+        lastError = error;
+        const status = Number(error?.status ?? error?.statusCode ?? error?.code ?? error?.response?.status ?? error?.error?.code);
+        const detail = String(error?.message ?? error?.error?.message ?? error ?? '').toLowerCase();
+        const temporarilyUnavailable =
+          status === 503 ||
+          status === 502 ||
+          status === 504 ||
+          detail.includes('unavailable') ||
+          detail.includes('high demand') ||
+          detail.includes('overload') ||
+          detail.includes('capacity');
+
+        if (!temporarilyUnavailable) throw error;
+        console.warn('Gemini model temporarily unavailable; trying fallback.', {
+          model,
+          attempt: attempt + 1,
+          status: status || undefined
+        });
+
+        // One bounded exponential retry per model; never retry permanent 4xx errors.
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    }
+  }
+
+  const detail = String(lastError?.message ?? lastError?.error?.message ?? '').trim();
+  throw new Error(
+    detail
+      ? `Gemini is temporarily overloaded on the primary and fallback models. Please try again shortly. (Last response: ${detail.slice(0, 240)})`
+      : 'Gemini is temporarily overloaded on the primary and fallback models. Please try again shortly.'
+  );
+}
+
+
+type DatabaseQuery = ReturnType<typeof neon>;
+let databaseClient: DatabaseQuery | null = null;
+let databaseSchemaPromise: Promise<void> | null = null;
+let legacyOwnershipMigrationComplete = false;
+let legacyOwnershipMigrationAdminUserId = '';
+
+function databaseConnectionString(): string | undefined {
+  // Preview must never fall back to the shared Production database credentials.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return process.env.VELTRIX_PREVIEW_APP_DATABASE_URL || undefined;
+  }
+  return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
+}
+
+async function getDatabase(): Promise<DatabaseQuery> {
+  const connectionString = databaseConnectionString();
+  if (!connectionString) {
+    const error: any = new Error('Persistent storage is not connected. Install Neon Postgres from the Vercel Marketplace and connect it to the Preview environment.');
+    error.status = 503;
+    throw error;
+  }
+  databaseClient ??= neon(connectionString);
+  if (!databaseSchemaPromise) {
+    databaseSchemaPromise = (async () => {
+      const sql = databaseClient!;
+      await sql`CREATE TABLE IF NOT EXISTS sf_competitors (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        website text NOT NULL UNIQUE,
+        industry text NOT NULL DEFAULT '',
+        notes text NOT NULL DEFAULT '',
+        profile jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_research_reports (
+        id text PRIMARY KEY,
+        competitor_id text REFERENCES sf_competitors(id) ON DELETE SET NULL,
+        company text NOT NULL,
+        url text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        description text NOT NULL DEFAULT '',
+        summary text NOT NULL,
+        signals jsonb NOT NULL DEFAULT '[]'::jsonb,
+        strengths jsonb NOT NULL DEFAULT '[]'::jsonb,
+        risks jsonb NOT NULL DEFAULT '[]'::jsonb,
+        evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+        source text NOT NULL DEFAULT 'Retrieved public webpage + Gemini',
+        model text NOT NULL DEFAULT '',
+        analyzed_at timestamptz NOT NULL DEFAULT now(),
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_analyzed_idx ON sf_research_reports(analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_competitor_idx ON sf_research_reports(competitor_id)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_competitor_snapshots (
+        id text PRIMARY KEY,
+        competitor_id text NOT NULL REFERENCES sf_competitors(id) ON DELETE CASCADE,
+        company text NOT NULL,
+        website text NOT NULL,
+        summary text NOT NULL,
+        snapshot jsonb NOT NULL,
+        changes jsonb NOT NULL DEFAULT '{}'::jsonb,
+        source_pages jsonb NOT NULL DEFAULT '[]'::jsonb,
+        snapshot_hash text NOT NULL,
+        analyzed_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_lookup_idx ON sf_competitor_snapshots(competitor_id, analyzed_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_users (
+        id text PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        full_name text NOT NULL,
+        password_hash text NOT NULL,
+        system_role text NOT NULL DEFAULT 'user',
+        status text NOT NULL DEFAULT 'active',
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS system_role text NOT NULL DEFAULT 'user'`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_organizations (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        slug text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_org_members (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        role text NOT NULL DEFAULT 'member',
+        status text NOT NULL DEFAULT 'active',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (organization_id, user_id)
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_org_members_user_idx ON sf_org_members(user_id, created_at)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_invitations (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        email text NOT NULL,
+        role text NOT NULL DEFAULT 'member',
+        token_hash text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_invitations_org_idx ON sf_invitations(organization_id, created_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_sessions (
+        token_hash text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_sessions_expiry_idx ON sf_sessions(expires_at)`;
+
+      // Retain previous account owner columns to safely migrate existing records.
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      // Legacy owner ids remain readable by the currently deployed production version.
+      // Drop their cascade FKs: organization_id now owns shared-data deletion.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_research_reports DROP CONSTRAINT IF EXISTS sf_research_reports_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitor_snapshots DROP CONSTRAINT IF EXISTS sf_competitor_snapshots_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+
+      // Tenant indexes ensure data can be shared inside one organization but not across clients.
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_org_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_org_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_org_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_org_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
+
+      // The original schema made website globally unique. A company may now be
+      // saved independently by different accounts, so uniqueness is per owner.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_website_key`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_owner_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+;
+
+      await sql`CREATE OR REPLACE FUNCTION veltrix_delete_user(target_user_id text)
+      RETURNS boolean
+      LANGUAGE plpgsql
+      AS $veltrix_delete$
+      DECLARE
+        target_role text;
+        membership_row record;
+        locked_role text;
+        member_count integer;
+        next_owner_id text;
+      BEGIN
+        SELECT system_role INTO target_role
+        FROM sf_users
+        WHERE id = target_user_id
+        FOR UPDATE;
+
+        IF NOT FOUND OR target_role = 'super_admin' THEN
+          RETURN false;
+        END IF;
+
+        -- Lock each workspace before counting or changing memberships. The ordered
+        -- traversal prevents two concurrent account deletions from taking org locks
+        -- in opposite orders.
+        FOR membership_row IN
+          SELECT organization_id
+          FROM sf_org_members
+          WHERE user_id = target_user_id
+          ORDER BY organization_id
+        LOOP
+          PERFORM 1 FROM sf_organizations
+          WHERE id = membership_row.organization_id
+          FOR UPDATE;
+
+          SELECT role INTO locked_role
+          FROM sf_org_members
+          WHERE organization_id = membership_row.organization_id
+            AND user_id = target_user_id
+          FOR UPDATE;
+
+          IF NOT FOUND THEN
+            CONTINUE;
+          END IF;
+
+          SELECT COUNT(*)::integer INTO member_count
+          FROM sf_org_members
+          WHERE organization_id = membership_row.organization_id;
+
+          IF member_count <= 1 THEN
+            DELETE FROM sf_organizations WHERE id = membership_row.organization_id;
+          ELSIF locked_role = 'owner' THEN
+            next_owner_id := NULL;
+            SELECT user_id INTO next_owner_id
+            FROM sf_org_members
+            WHERE organization_id = membership_row.organization_id
+              AND user_id <> target_user_id
+            ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC
+            LIMIT 1
+            FOR UPDATE;
+
+            IF next_owner_id IS NOT NULL THEN
+              UPDATE sf_org_members
+              SET role = 'owner'
+              WHERE organization_id = membership_row.organization_id
+                AND user_id = next_owner_id;
+            END IF;
+          END IF;
+        END LOOP;
+
+        -- Legacy owner IDs are compatibility metadata, not tenant ownership.
+        UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = target_user_id;
+        UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = target_user_id;
+        UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = target_user_id;
+
+        DELETE FROM sf_users WHERE id = target_user_id;
+        RETURN FOUND;
+      END;
+      $veltrix_deleteimport express from 'express';
+import path from 'path';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, Type } from '@google/genai';
+import { neon } from '@neondatabase/serverless';
+import dotenv from 'dotenv';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { Competitor, BuyingSignal, IntelligenceLog, BattleCard, RealtimeFeedEvent } from './src/types';
+
+// Load local development settings without replacing variables provided by Vercel or the host.
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+
+// Declare initial internal state
+let competitors: Competitor[] = [
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    website: 'openai.com',
+    industry: 'Artificial Intelligence',
+    employeesCount: 1650,
+    pricingPlans: [
+      { name: 'Plus', price: '$20', period: 'monthly' },
+      { name: 'Pro', price: '$200', period: 'monthly' },
+      { name: 'Enterprise', price: 'Contact Sales', period: 'custom' }
+    ],
+    features: ['GPT-4o API', 'Embeddings', 'Custom GPTs', 'Assistants API', 'DALL-E 3', 'Realtime Audio API'],
+    hiringStatus: 'High Volume',
+    hiringStats: { engineering: 45, sales: 22, marketing: 12, others: 15 },
+    recentHiringAlert: 'Surge in Research & Development hires within Reasoning/O1 architectures',
+    techStack: ['Python', 'Kubernetes', 'PyTorch', 'Rust', 'Next.js', 'Redis'],
+    marketCapOrFunding: '$150B Valuation',
+    sentimentScore: 84,
+    sentimentTimeline: [
+      { month: 'Jan', score: 80 },
+      { month: 'Feb', score: 82 },
+      { month: 'Mar', score: 85 },
+      { month: 'Apr', score: 81 },
+      { month: 'May', score: 84 }
+    ],
+    launches: [
+      { title: 'GPT-4o mini launch', date: '2025-07-18', impact: 'high' },
+      { title: 'Realtime Voice WebAPI rollout', date: '2025-10-02', impact: 'medium' },
+      { title: 'SearchGPT Live deployment', date: '2026-02-14', impact: 'high' }
+    ],
+    tags: ['Market Leader', 'API Powerhouse', 'LLM Provider']
+  },
+  {
+    id: 'perplexity',
+    name: 'Perplexity AI',
+    website: 'perplexity.ai',
+    industry: 'AI Search & Enterprise Search',
+    employeesCount: 220,
+    pricingPlans: [
+      { name: 'Free', price: '$0', period: 'monthly' },
+      { name: 'Pro', price: '$20', period: 'monthly' },
+      { name: 'Enterprise Pro', price: '$40', period: 'monthly' }
+    ],
+    features: ['Pro Search', 'Copilot System', 'Internal File Semantic Search', 'Multi-Model Switcher', 'Pages Publisher'],
+    hiringStatus: 'Active',
+    hiringStats: { engineering: 15, sales: 18, marketing: 8, others: 4 },
+    recentHiringAlert: 'Expanding Enterprise Account Executives in NYC and West Coast hubs',
+    techStack: ['Node.js', 'React', 'ElasticSearch', 'PyTorch', 'PostgreSQL', 'AWS'],
+    marketCapOrFunding: '$9B Valuation',
+    sentimentScore: 78,
+    sentimentTimeline: [
+      { month: 'Jan', score: 72 },
+      { month: 'Feb', score: 75 },
+      { month: 'Mar', score: 79 },
+      { month: 'Apr', score: 77 },
+      { month: 'May', score: 78 }
+    ],
+    launches: [
+      { title: 'Perplexity Finance Analysis Center', date: '2025-11-20', impact: 'medium' },
+      { title: 'Shopping Grounding Pro API', date: '2026-01-10', impact: 'high' },
+      { title: 'Perplexity Enterprise Pro v2', date: '2026-04-05', impact: 'high' }
+    ],
+    tags: ['Search Grounding', 'Disruptor', 'Ad Network']
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor (Anysphere)',
+    website: 'cursor.com',
+    industry: 'AI Code Editors',
+    employeesCount: 65,
+    pricingPlans: [
+      { name: 'Hobby', price: '$0', period: 'monthly' },
+      { name: 'Pro', price: '$20', period: 'monthly' },
+      { name: 'Business', price: '$40', period: 'monthly' }
+    ],
+    features: ['Tab autocomplete', 'Composer multi-file edit', 'Smart Context indexing', 'Custom model endpoints', 'SSH integrations'],
+    hiringStatus: 'Highly Selective',
+    hiringStats: { engineering: 12, sales: 3, marketing: 1, others: 2 },
+    recentHiringAlert: 'Targeting elite systems engineers and compiler experts',
+    techStack: ['C++', 'TypeScript', 'Rust', 'VS Code Fork', 'Go', 'Docker'],
+    marketCapOrFunding: '$2.5B Valuation',
+    sentimentScore: 95,
+    sentimentTimeline: [
+      { month: 'Jan', score: 90 },
+      { month: 'Feb', score: 92 },
+      { month: 'Mar', score: 95 },
+      { month: 'Apr', score: 94 },
+      { month: 'May', score: 95 }
+    ],
+    launches: [
+      { title: 'Composer v3 with Parallel Editing', date: '2025-08-30', impact: 'high' },
+      { title: 'Team Space Isolation Framework', date: '2025-12-05', impact: 'medium' },
+      { title: 'Cursor Agent Terminal execution', date: '2026-03-22', impact: 'high' }
+    ],
+    tags: ['Developer Favorite', 'SaaS Editor', 'Fast Execution']
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    website: 'anthropic.com',
+    industry: 'AI Research & Safety',
+    employeesCount: 950,
+    pricingPlans: [
+      { name: 'Claude Pro', price: '$20', period: 'monthly' },
+      { name: 'Claude Team', price: '$30', period: 'monthly' },
+      { name: 'Enterprise', price: 'Custom Pricing', period: 'custom' }
+    ],
+    features: ['Claude 3.5 Sonnet', 'Claude 3 Opus', 'Claude Artifacts', 'Computer Use API', 'Projects & Shared Context', 'JSON Validation Output'],
+    hiringStatus: 'Steady Growth',
+    hiringStats: { engineering: 32, sales: 14, marketing: 6, others: 10 },
+    recentHiringAlert: 'Hiring Product Specialists to compete with OpenAI Assistants pricing',
+    techStack: ['Python', 'TypeScript', 'Rust', 'JAX', 'S3', 'Kubernetes'],
+    marketCapOrFunding: '$45B Valuation',
+    sentimentScore: 89,
+    sentimentTimeline: [
+      { month: 'Jan', score: 85 },
+      { month: 'Feb', score: 87 },
+      { month: 'Mar', score: 88 },
+      { month: 'Apr', score: 89 },
+      { month: 'May', score: 89 }
+    ],
+    launches: [
+      { title: 'Claude 3.5 Sonnet Upgrade', date: '2025-06-20', impact: 'high' },
+      { title: 'Computer Use API integration', date: '2025-10-22', impact: 'high' },
+      { title: 'Claude Artifacts Enterprise Shared Space', date: '2026-02-03', impact: 'medium' }
+    ],
+    tags: ['Safety First', 'Elite Reasoning', 'Code Specialist']
+  }
+];
+
+let buyingSignals: BuyingSignal[] = [
+  {
+    id: 'sig-1',
+    companyName: 'Salesforce Inc.',
+    domain: 'salesforce.com',
+    industry: 'Enterprise Software & CRM',
+    signals: [
+      'Posted 14 new Senior Engineers vacancies requiring advanced Claude 3.5 API and orchestration skills.',
+      'Mentioned intent to deploy 100+ task-specific agent workflows in latest earnings transcript.',
+      'Reduced contract size with custom system-integrator consultancy'
+    ],
+    urgencyScore: 92,
+    confidenceScore: 88,
+    opportunityValue: 450000,
+    keyDecisionMakers: [
+      { name: 'Marc Benioff', title: 'CEO' },
+      { name: 'Clara Shih', title: 'CEO of Salesforce AI' }
+    ],
+    flag: 'hiring_surge',
+    date: '2026-05-27',
+    reasoning: 'The combination of executive language in public transcripts and dynamic hiring of agents-engineers demonstrates a heavy buy-intent for enterprise GTM automation tools.',
+    recommendations: [
+      'Send tailored battle card showing our custom agent deployment velocities compared to internal standard development.',
+      'Contact the Engineering directors with pre-prepared prototype integration blueprint.'
+    ]
+  },
+  {
+    id: 'sig-2',
+    companyName: 'Goldman Sachs Group',
+    domain: 'goldmansachs.com',
+    industry: 'Investment Banking & Finance',
+    signals: [
+      'Migrated internal research pipeline from standard web feeds to active search grounding APIs.',
+      'Formed dedicated AI CoE (Center of Excellence) headed by new VP of Automation.',
+      'Unusual search traffic spike on alternative database infrastructure'
+    ],
+    urgencyScore: 85,
+    confidenceScore: 90,
+    opportunityValue: 1200000,
+    keyDecisionMakers: [
+      { name: 'David Solomon', title: 'CEO' },
+      { name: 'Marco Argenti', title: 'Chief Information Officer' }
+    ],
+    flag: 'tech_stack_migration',
+    date: '2026-05-26',
+    reasoning: 'Goldman Sachs is standardizing their backend AI grounding queries and requires robust SERP scraping and real-time enterprise monitoring capabilities to avoid halucination.',
+    recommendations: [
+      'Highlight our Bright Data live scraping integrations which ensure clean, licensed pipeline retrieval.',
+      'Initiate enterprise sandbox trial offer directly to the CIO office.'
+    ]
+  },
+  {
+    id: 'sig-3',
+    companyName: 'Snowflake Inc.',
+    domain: 'snowflake.com',
+    industry: 'Data Cloud & Storage',
+    signals: [
+      'Recruited 2 principal product leaders directly from OpenAI competitive intelligence sales team.',
+      'Launched cloud-agent sandbox for internal corporate strategy analysis.',
+      'Expanded internal tools budget authorization by 35%'
+    ],
+    urgencyScore: 78,
+    confidenceScore: 82,
+    opportunityValue: 350000,
+    keyDecisionMakers: [
+      { name: 'Sridhar Ramaswamy', title: 'CEO' },
+      { name: 'Christian Kleinerman', title: 'EVP of Product Management' }
+    ],
+    flag: 'exec_hire',
+    date: '2026-05-25',
+    reasoning: 'Snowflake is assembling tools to defend and expand its transactional analytics core against competing data lake-houses. Exec-level hires indicate strategic platform migration decisions.',
+    recommendations: [
+      'Pitch custom market-intelligence dashboard API to competitive intelligence staff.',
+      'Focus demos on agentic research capabilities for faster tactical intelligence parsing.'
+    ]
+  },
+  {
+    id: 'sig-4',
+    companyName: 'Stripe, Inc.',
+    domain: 'stripe.com',
+    industry: 'Financial Technology / Payments',
+    signals: [
+      'Raised $1.2B strategic expansion debt round focused on AI billing systems.',
+      'Internal engineering teams spike queries regarding browser scraping automation licenses.',
+      'Registered domain names indicating localized competitor research project'
+    ],
+    urgencyScore: 96,
+    confidenceScore: 95,
+    opportunityValue: 750000,
+    keyDecisionMakers: [
+      { name: 'Patrick Collison', title: 'Co-Founder & CEO' },
+      { name: 'Will Gaybrick', title: 'President of Product & Business' }
+    ],
+    flag: 'funding_round',
+    date: '2026-05-28',
+    reasoning: 'Stripe is deploying high-performance intelligence loops. The presence of strategic capital and scraping inquiries signals high propensity to license premium GTM intelligence tools.',
+    recommendations: [
+      'Deploy the SignalForge Enterprise GTM API demo to Stripe Strategy team.',
+      'Promote custom Battle Cards highlighting automated objections updates for sales.'
+    ]
+  }
+];
+
+let battleCards: BattleCard[] = [
+  {
+    id: 'openai',
+    competitorName: 'OpenAI',
+    positioningSummary: 'Positioned as the definitive global pioneer of foundation models and API-driven enterprise intelligence ecosystems. Strengths in sheer capital, state-of-the-art reasoning, and deep developer mindshare.',
+    strengths: [
+      'Absolute market dominance with GPT-4o, O1, and O3 models.',
+      'Immense developer ecosystem and partner integrations (Microsoft Azure standard).',
+      'Advanced multimodal functionalities including raw speech streaming and high-quality vision.',
+      'Exceptional performance on generic math, logic, and reasoning benchmarks.'
+    ],
+    weaknesses: [
+      'Extremely high rate of model depreciation, leading to constant technical debt for clients.',
+      'Complex enterprise pricing structure with variable token costs and rate limit tiers.',
+      'Opaque data safety governance concerns; high enterprise security audit latency.',
+      'Lack of real-time web-scraping grounding license packages out of the box.'
+    ],
+    keyDifferentiators: [
+      'Unique pioneer capability (GPT Assistants API context memory).',
+      'Strong enterprise security standard through custom Dedicated Instance deployments.'
+    ],
+    objectionHandling: [
+      {
+        objection: 'Our team prefers standardizing everything directly with OpenAI APIs for reliability.',
+        counterPitch: 'OpenAI is a foundation. SignalForge AI layers custom Bright Data scraping, agent-specific battlecards, and custom real-time memory on top. Standard OpenAI requires weeks of specialized code to fetch live data without rate bottlenecks.'
+      },
+      {
+        objection: 'Claude 3.5 Sonnet results are better for our developers than GPT-4o.',
+        counterPitch: 'SignalForge is model-agnostic. We harness OpenAI, Gemini, and Claude simultaneously, routing tasks to the optimal model so you never have to pick an exclusive provider.'
+      }
+    ],
+    positioningStrategy: 'Highlight our deep, out-of-the-box browser crawling capabilities that OpenAI lacks. Sell the GTM workflow and the direct competitive visualizations, rather than general intelligence APIs.',
+    aiRecommendations: [
+      'Target sales reps frustrated by GPT static limits.',
+      'Offer zero-risk pilot showcasing instantaneous PDF search comparisons with real-time pricing data and custom battle cards.'
+    ]
+  },
+  {
+    id: 'perplexity',
+    competitorName: 'Perplexity AI',
+    positioningSummary: 'Enterprise-grade search engine looking to replace legacy information gatherers, financial research portals, and GTM query hubs with synthesized grounded pages.',
+    strengths: [
+      'Industry-leading retrieval speed and beautiful human-level search summarizations.',
+      'Dynamic multi-model fallback options (Claude, GPT, Mistral).',
+      'Lower enterprise subscription tier limits than custom database setups.'
+    ],
+    weaknesses: [
+      'Limited workflow support; provides an answer but does not build operational assets like direct Battlecards.',
+      'Severe scraping resistance issues and copyright litigation risks.',
+      'Cannot run automated continuous GTM cron agents that output alerts into CRMs.'
+    ],
+    keyDifferentiators: [
+      'Clean citational tracing of web material.',
+      'Excellent financial metrics UI grounding with Perplexity Finance.'
+    ],
+    objectionHandling: [
+      {
+        objection: 'We already license Perplexity Enterprise Pro for our entire competitive marketing team.',
+        counterPitch: 'Perplexity is a search box. It sits passively waiting for queries. SignalForge AI is a forge of continuous autonomous agents. It crawler-scrapes your competitors daily and pushes live Slack/CRM alerts automatically.'
+      }
+    ],
+    positioningStrategy: 'Frames Perplexity as a research tool for search, and SignalForge AI as an active revenue-driving machine. Show clients how our automated battlecards integrate directly into HubSpot and Salesforce.',
+    aiRecommendations: [
+      'Demonstrate how SignalForge alerts trigger on competitor core pricing model changes before any analyst runs a manual search.'
+    ]
+  }
+];
+
+let intelligenceLogs: IntelligenceLog[] = [
+  {
+    id: 'log-1',
+    type: 'pricing',
+    title: 'Cursor Pricing Plan Adjustment Detected',
+    text: 'Cursor updated their "Business" tier description. Added deep compiler-level isolation and enterprise SAML credentials as default features. Monthly cost remains $40, but strict high-speed usage limits were capped at 500 fast requests prior to throttling.',
+    competitorName: 'Cursor (Anysphere)',
+    timestamp: '10 Mins Ago',
+    severity: 'high',
+    source: 'Bright Data Scraper'
+  },
+  {
+    id: 'log-2',
+    type: 'launch',
+    title: 'OpenAI SearchGPT Integration in ChatGPT Plus',
+    text: 'Bright Data SERP crawls indicate SearchGPT widgets now take absolute precedence for query intents associated with commercial retail products, impacting high-volume e-commerce organic placement.',
+    competitorName: 'OpenAI',
+    timestamp: '45 Mins Ago',
+    severity: 'medium',
+    source: 'Bright Data SERP'
+  },
+  {
+    id: 'log-3',
+    type: 'hiring',
+    title: 'Anthropic Hiring Spurt in Sales Operations',
+    text: 'Detected 9 new job postings for Claude Enterprise Sales Operations Leads across Paris, London, and Munich, pointing to aggressive expansion into European mid-market accounts.',
+    competitorName: 'Anthropic',
+    timestamp: '2 Hours Ago',
+    severity: 'high',
+    source: 'Bright Data Browser'
+  },
+  {
+    id: 'log-4',
+    type: 'sentiment',
+    title: 'Perplexity Search Bias Sentiment Shift',
+    text: 'Analyzed 120 social citations regarding Perplexity Pages citations. Overall sentiment ticked down slightly (-4%) due to developer complaints of source citation duplication.',
+    competitorName: 'Perplexity AI',
+    timestamp: '5 Hours Ago',
+    severity: 'info',
+    source: 'SignalForge AI Agent'
+  }
+];
+
+// Active Alert list for UI
+let alerts: RealtimeFeedEvent[] = [
+  {
+    id: 'alert-1',
+    type: 'signal_detected',
+    message: 'CRITICAL BUYING SIGNAL: Stripe deployed browser crawler exploration licenses.',
+    timestamp: 'Just Now',
+    payload: { company: 'Stripe', score: 96 }
+  },
+  {
+    id: 'alert-2',
+    type: 'battlecard_updated',
+    message: 'AUTOMATED BATTLE CARD: OpenAI position updated for SearchGPT live deployments.',
+    timestamp: '3 Mins Ago',
+    payload: { competitor: 'OpenAI' }
+  },
+  {
+    id: 'alert-3',
+    type: 'scraping_success',
+    message: 'Bright Data Scraper successfully extracted pricing index for cursor.com.',
+    timestamp: '10 Mins Ago'
+  }
+];
+
+// Bright Data configurations
+function isPrivateAddress(address: string): boolean {
+  if (isIP(address) === 4) { const p = address.split('.').map(Number); return p[0] === 10 || p[0] === 127 || p[0] === 0 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || p[0] >= 224; }
+  if (isIP(address) === 6) { const a = address.toLowerCase(); return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe80:') || a.startsWith('::ffff:127.'); }
+  return true;
+}
+async function assertPublicTarget(target: URL): Promise<void> {
+  if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) throw new Error('Use a public HTTP or HTTPS URL without embedded credentials.');
+  const host = target.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) throw new Error('Private and local network targets are not allowed.');
+  const records = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+  if (!records.length || records.some(r => isPrivateAddress(r.address))) throw new Error('The target must resolve to a public internet address.');
+}
+async function retrievePublicPage(input: string): Promise<{url:string;html:string}> {
+  let target = new URL(input);
+  for (let i=0;i<=3;i++) {
+    await assertPublicTarget(target);
+    const response = await fetch(target, { redirect:'manual', signal:AbortSignal.timeout(12000), headers:{'User-Agent':'SignalForgeAI-Research/1.0','Accept':'text/html,application/xhtml+xml'} });
+    if ([301,302,303,307,308].includes(response.status)) { const loc=response.headers.get('location'); if (!loc || i===3) throw new Error('The website redirected too many times.'); target=new URL(loc,target); continue; }
+    if (!response.ok) throw new Error(`Website returned HTTP ${response.status}.`);
+    const type=response.headers.get('content-type')||'';
+    if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) throw new Error('The supplied URL did not return an HTML page.');
+    if (Number(response.headers.get('content-length')||0)>1500000) throw new Error('The page is too large to analyze (limit 1.5 MB).');
+    return {url:target.toString(),html:(await response.text()).slice(0,1500000)};
+  }
+  throw new Error('Unable to retrieve the target website.');
+}
+function extractPageText(html:string) {
+  const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').trim().slice(0,240);
+  const description=(html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1]||html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)?.[1]||'').slice(0,500);
+  const text=html.replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<(br|p|div|li|h[1-6]|section|article)[^>]*>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/\s+/g,' ').trim();
+  return {title,description,text:text.slice(0,18000)};
+}
+
+// Lazy initialization of Gemini
+let aiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI {
+  if (!aiClient) {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) {
+      throw new Error('GEMINI_API_KEY is not defined. Please add your key in the Secrets panel.');
+    }
+    aiClient = new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build'
+        }
+      }
+    });
+  }
+  return aiClient;
+}
+
+async function generateResearchWithFallback(ai: GoogleGenAI, prompt: string) {
+  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  let lastError: any;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const completion = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: { responseMimeType: 'application/json' }
+        });
+        return { completion, model };
+      } catch (error: any) {
+        lastError = error;
+        const status = Number(error?.status ?? error?.statusCode ?? error?.code ?? error?.response?.status ?? error?.error?.code);
+        const detail = String(error?.message ?? error?.error?.message ?? error ?? '').toLowerCase();
+        const temporarilyUnavailable =
+          status === 503 ||
+          status === 502 ||
+          status === 504 ||
+          detail.includes('unavailable') ||
+          detail.includes('high demand') ||
+          detail.includes('overload') ||
+          detail.includes('capacity');
+
+        if (!temporarilyUnavailable) throw error;
+        console.warn('Gemini model temporarily unavailable; trying fallback.', {
+          model,
+          attempt: attempt + 1,
+          status: status || undefined
+        });
+
+        // One bounded exponential retry per model; never retry permanent 4xx errors.
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    }
+  }
+
+  const detail = String(lastError?.message ?? lastError?.error?.message ?? '').trim();
+  throw new Error(
+    detail
+      ? `Gemini is temporarily overloaded on the primary and fallback models. Please try again shortly. (Last response: ${detail.slice(0, 240)})`
+      : 'Gemini is temporarily overloaded on the primary and fallback models. Please try again shortly.'
+  );
+}
+
+
+type DatabaseQuery = ReturnType<typeof neon>;
+let databaseClient: DatabaseQuery | null = null;
+let databaseSchemaPromise: Promise<void> | null = null;
+let legacyOwnershipMigrationComplete = false;
+let legacyOwnershipMigrationAdminUserId = '';
+
+function databaseConnectionString(): string | undefined {
+  // Preview must never fall back to the shared Production database credentials.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return process.env.VELTRIX_PREVIEW_APP_DATABASE_URL || undefined;
+  }
+  return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
+}
+
+async function getDatabase(): Promise<DatabaseQuery> {
+  const connectionString = databaseConnectionString();
+  if (!connectionString) {
+    const error: any = new Error('Persistent storage is not connected. Install Neon Postgres from the Vercel Marketplace and connect it to the Preview environment.');
+    error.status = 503;
+    throw error;
+  }
+  databaseClient ??= neon(connectionString);
+  if (!databaseSchemaPromise) {
+    databaseSchemaPromise = (async () => {
+      const sql = databaseClient!;
+      await sql`CREATE TABLE IF NOT EXISTS sf_competitors (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        website text NOT NULL UNIQUE,
+        industry text NOT NULL DEFAULT '',
+        notes text NOT NULL DEFAULT '',
+        profile jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_research_reports (
+        id text PRIMARY KEY,
+        competitor_id text REFERENCES sf_competitors(id) ON DELETE SET NULL,
+        company text NOT NULL,
+        url text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        description text NOT NULL DEFAULT '',
+        summary text NOT NULL,
+        signals jsonb NOT NULL DEFAULT '[]'::jsonb,
+        strengths jsonb NOT NULL DEFAULT '[]'::jsonb,
+        risks jsonb NOT NULL DEFAULT '[]'::jsonb,
+        evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+        source text NOT NULL DEFAULT 'Retrieved public webpage + Gemini',
+        model text NOT NULL DEFAULT '',
+        analyzed_at timestamptz NOT NULL DEFAULT now(),
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_analyzed_idx ON sf_research_reports(analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_competitor_idx ON sf_research_reports(competitor_id)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_competitor_snapshots (
+        id text PRIMARY KEY,
+        competitor_id text NOT NULL REFERENCES sf_competitors(id) ON DELETE CASCADE,
+        company text NOT NULL,
+        website text NOT NULL,
+        summary text NOT NULL,
+        snapshot jsonb NOT NULL,
+        changes jsonb NOT NULL DEFAULT '{}'::jsonb,
+        source_pages jsonb NOT NULL DEFAULT '[]'::jsonb,
+        snapshot_hash text NOT NULL,
+        analyzed_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_lookup_idx ON sf_competitor_snapshots(competitor_id, analyzed_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_users (
+        id text PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        full_name text NOT NULL,
+        password_hash text NOT NULL,
+        system_role text NOT NULL DEFAULT 'user',
+        status text NOT NULL DEFAULT 'active',
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS system_role text NOT NULL DEFAULT 'user'`;
+      await sql`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_organizations (
+        id text PRIMARY KEY,
+        name text NOT NULL,
+        slug text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_org_members (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        role text NOT NULL DEFAULT 'member',
+        status text NOT NULL DEFAULT 'active',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (organization_id, user_id)
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_org_members_user_idx ON sf_org_members(user_id, created_at)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_invitations (
+        id text PRIMARY KEY,
+        organization_id text NOT NULL REFERENCES sf_organizations(id) ON DELETE CASCADE,
+        email text NOT NULL,
+        role text NOT NULL DEFAULT 'member',
+        token_hash text NOT NULL UNIQUE,
+        created_by text REFERENCES sf_users(id) ON DELETE SET NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_invitations_org_idx ON sf_invitations(organization_id, created_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS sf_sessions (
+        token_hash text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_sessions_expiry_idx ON sf_sessions(expires_at)`;
+
+      // Retain previous account owner columns to safely migrate existing records.
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES sf_users(id) ON DELETE CASCADE`;
+      // Legacy owner ids remain readable by the currently deployed production version.
+      // Drop their cascade FKs: organization_id now owns shared-data deletion.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_research_reports DROP CONSTRAINT IF EXISTS sf_research_reports_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitor_snapshots DROP CONSTRAINT IF EXISTS sf_competitor_snapshots_owner_user_id_fkey`;
+      await sql`ALTER TABLE sf_competitors ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_research_reports ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+      await sql`ALTER TABLE sf_competitor_snapshots ADD COLUMN IF NOT EXISTS organization_id text REFERENCES sf_organizations(id) ON DELETE CASCADE`;
+
+      // Tenant indexes ensure data can be shared inside one organization but not across clients.
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_org_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_org_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_org_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitor_snapshots_org_analyzed_idx ON sf_competitor_snapshots(organization_id, analyzed_at DESC)`;
+
+      // The original schema made website globally unique. A company may now be
+      // saved independently by different accounts, so uniqueness is per owner.
+      await sql`ALTER TABLE sf_competitors DROP CONSTRAINT IF EXISTS sf_competitors_website_key`;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS sf_competitors_owner_website_idx ON sf_competitors(organization_id, website)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_competitors_owner_updated_idx ON sf_competitors(organization_id, updated_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS sf_research_reports_owner_analyzed_idx ON sf_research_reports(organization_id, analyzed_at DESC)`;
+;
+
 
     })().catch(error => {
       databaseSchemaPromise = null;
@@ -631,7 +2071,7 @@ async function getDatabase(): Promise<DatabaseQuery> {
     });
   }
   await databaseSchemaPromise;
-  await migrateLegacyOwnershipIfUnambiguous(databaseClient);
+  await migrateLegacyOwnershipIfNeeded(databaseClient);
   return databaseClient;
 }
 
@@ -936,42 +2376,14 @@ async function createPersonalOrganization(db: DatabaseQuery, userId: string, ful
   return organizationId;
 }
 
-// Give every existing account a private organization, then migrate its records.
-// Unowned legacy records are assigned only when exactly one account exists.
-async function migrateLegacyOwnershipIfUnambiguous(sql: DatabaseQuery): Promise<void> {
-  if (legacyOwnershipMigrationComplete) return;
+async function migrateLegacyOwnershipIfNeeded(sql: DatabaseQuery): Promise<void> {
   const configuredAdminUserId = String(process.env.VELTRIX_SUPER_ADMIN_USER_ID || '').trim().slice(0, 80);
-  const users = await sql`SELECT id, full_name FROM sf_users ORDER BY created_at ASC` as any[];
-  for (const user of users) {
-    const existing = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${user.id} AND status = 'active' ORDER BY created_at ASC LIMIT 1` as any[];
-    const organizationId = existing[0]?.organization_id || await createPersonalOrganization(sql, String(user.id), String(user.full_name || 'My'));
-    await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id = ${user.id} AND organization_id IS NULL`;
-    // Restore the legacy owner columns for compatibility with the current production deployment.
-    await sql`UPDATE sf_competitors SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    await sql`UPDATE sf_research_reports SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${user.id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-  }
-  if (users.length === 1) {
-    const member = await sql`SELECT organization_id FROM sf_org_members WHERE user_id = ${users[0].id} ORDER BY created_at ASC LIMIT 1` as any[];
-    const organizationId = member[0]?.organization_id;
-    if (organizationId) {
-      await sql`UPDATE sf_competitors SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_research_reports SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_competitor_snapshots SET organization_id = ${organizationId} WHERE owner_user_id IS NULL AND organization_id IS NULL`;
-      await sql`UPDATE sf_competitors SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-      await sql`UPDATE sf_research_reports SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-      await sql`UPDATE sf_competitor_snapshots SET owner_user_id = ${users[0].id} WHERE organization_id = ${organizationId} AND owner_user_id IS NULL`;
-    }
-  } else if (users.length > 1) {
-    console.warn('VELTRIX has unassigned legacy records. They remain hidden until an administrator reviews their ownership.');
-  }
-  if (configuredAdminUserId) {
-    await sql`UPDATE sf_users SET system_role = 'user' WHERE system_role = 'super_admin' AND id <> ${configuredAdminUserId}`;
-    await sql`UPDATE sf_users SET system_role = 'super_admin' WHERE id = ${configuredAdminUserId}`;
-  }
+  // The database marker and advisory lock coordinate independent Vercel instances.
+  // This local cache only avoids a database round-trip after the persistent check succeeds.
+  if (legacyOwnershipMigrationComplete && legacyOwnershipMigrationAdminUserId === configuredAdminUserId) return;
+  await sql`SELECT veltrix_apply_tenant_ownership_migration(${configuredAdminUserId || null})`;
   legacyOwnershipMigrationComplete = true;
+  legacyOwnershipMigrationAdminUserId = configuredAdminUserId;
 }
 
 async function requireApiUser(req: any, res: any): Promise<any | null> {
@@ -1152,13 +2564,15 @@ export async function createApp() {
       if (!emailResponse.ok) {
         await db`DELETE FROM sf_password_reset_tokens WHERE token_hash = ${tokenHash}`;
         console.error('VELTRIX password reset email provider returned an error:', { status: emailResponse.status });
-        return res.status(502).json({ error: 'The reset email could not be sent. Please try again later.' });
+        // Do not distinguish an unknown email from a real account whose delivery failed.
+        return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
       }
 
       return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
     } catch (error: any) {
       console.error('VELTRIX password reset request failed:', { message: error?.message, code: error?.code });
-      return res.status(error?.status || 500).json({ error: 'The password reset request could not be completed. Please try again later.' });
+      // Keep all syntactically valid reset requests on the same public response path.
+      return res.json({ success: true, message: 'If an active account exists for that email, a password reset link will be sent shortly.' });
     }
   });
 
@@ -1503,25 +2917,8 @@ export async function createApp() {
     if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
     try {
       const db = await getDatabase();
-      const targetRows = await db`SELECT id, system_role FROM sf_users WHERE id = ${id} LIMIT 1` as any[];
-      if (!targetRows.length || targetRows[0].system_role === 'super_admin') return res.status(404).json({ error: 'User not found or protected administrator account.' });
-      const memberships = await db`SELECT organization_id, role FROM sf_org_members WHERE user_id = ${id}` as any[];
-      for (const membership of memberships) {
-        const orgId = String(membership.organization_id);
-        const memberCount = await db`SELECT COUNT(*)::int AS count FROM sf_org_members WHERE organization_id = ${orgId}`;
-        if (Number(memberCount[0]?.count || 0) <= 1) {
-          await db`DELETE FROM sf_organizations WHERE id = ${orgId}`;
-        } else if (membership.role === 'owner') {
-          const nextOwner = await db`SELECT id FROM sf_org_members WHERE organization_id = ${orgId} AND user_id <> ${id} ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC LIMIT 1` as any[];
-          if (nextOwner[0]) await db`UPDATE sf_org_members SET role = 'owner' WHERE id = ${nextOwner[0].id}`;
-        }
-      }
-      // Legacy owner ids are non-cascading compatibility metadata. Clear them
-      // for a removed member while preserving records owned by the workspace.
-      await db`UPDATE sf_competitors SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`UPDATE sf_research_reports SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`UPDATE sf_competitor_snapshots SET owner_user_id = NULL WHERE owner_user_id = ${id}`;
-      await db`DELETE FROM sf_users WHERE id = ${id}`;
+      const rows = await db`SELECT veltrix_delete_user(${id}) AS deleted` as any[];
+      if (!rows[0]?.deleted) return res.status(404).json({ error: 'User not found or protected administrator account.' });
       res.json({ success: true, id });
     } catch (error: any) {
       res.status(500).json({ error: error?.message || 'Unable to delete user.' });
