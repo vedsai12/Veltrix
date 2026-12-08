@@ -16,6 +16,11 @@ type PlatformUser = {
 type Organization = { id: string; name: string; slug: string; createdAt: string; memberCount: number };
 type TeamMember = { id: string; fullName: string; email: string; status: string; role: string; createdAt: string };
 type TeamInvitation = { id: string; email: string; role: string; expiresAt: string; createdAt: string };
+type AuditLog = {
+  id: string; actorUserId: string; actorName: string; actorEmail: string; action: string;
+  targetType: string; targetId: string; organizationId: string | null;
+  details: Record<string, unknown>; createdAt: string;
+};
 
 function getApiErrorMessage(value: unknown): string | undefined {
   if (typeof value === 'string') return value.trim() || undefined;
@@ -180,8 +185,9 @@ const PlatformSettings: React.FC = () => {
 export const AdminDashboard: React.FC = () => {
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [stats, setStats] = useState({ users: 0, organizations: 0, suspended: 0 });
-  const [section, setSection] = useState<'users' | 'workspaces' | 'platform'>('users');
+  const [section, setSection] = useState<'users' | 'workspaces' | 'audit' | 'platform'>('users');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -196,12 +202,13 @@ export const AdminDashboard: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const [u, o, s] = await Promise.all([
+      const [u, o, s, a] = await Promise.all([
         api<PlatformUser[]>('/api/admin/users'),
         api<Organization[]>('/api/admin/organizations'),
-        api<typeof stats>('/api/admin/overview')
+        api<typeof stats>('/api/admin/overview'),
+        api<AuditLog[]>('/api/admin/audit-logs?limit=100')
       ]);
-      setUsers(u); setOrganizations(o); setStats(s);
+      setUsers(u); setOrganizations(o); setStats(s); setAuditLogs(a);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to load admin data.');
     } finally { setLoading(false); }
@@ -279,9 +286,10 @@ export const AdminDashboard: React.FC = () => {
       <div className="vx-admin-switch">
         <button className={section === 'users' ? 'active' : ''} onClick={() => setSection('users')}><Users size={14}/> Accounts</button>
         <button className={section === 'workspaces' ? 'active' : ''} onClick={() => setSection('workspaces')}><Building2 size={14}/> Workspaces</button>
+        <button className={section === 'audit' ? 'active' : ''} onClick={() => setSection('audit')}><Activity size={14}/> Audit log</button>
         <button className={section === 'platform' ? 'active' : ''} onClick={() => setSection('platform')}><Settings size={14}/> Platform</button>
       </div>
-      {section !== 'platform' ? <label className="vx-admin-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={section === 'users' ? 'Search name, email or company' : 'Search workspaces'}/></label> : <span className="vx-admin-kicker"><LockKeyhole size={13}/> PRIVATE CONFIGURATION</span>}
+      {section === 'users' || section === 'workspaces' ? <label className="vx-admin-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={section === 'users' ? 'Search name, email or company' : 'Search workspaces'}/></label> : <span className="vx-admin-kicker"><LockKeyhole size={13}/> {section === 'audit' ? 'LATEST 100 EVENTS' : 'PRIVATE CONFIGURATION'}</span>}
     </div>
     {section === 'platform' ? <PlatformSettings /> : loading ? <div className="vx-admin-empty">Loading administration data…</div> : section === 'users' ? (
       <div className="vx-admin-table-wrap"><table className="vx-admin-table"><thead><tr><th>ACCOUNT</th><th>CLIENT WORKSPACE</th><th>ROLE</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
@@ -300,6 +308,17 @@ export const AdminDashboard: React.FC = () => {
           </div></td>
         </tr>)}</tbody></table>
         {!filteredUsers.length ? <div className="vx-admin-empty">No accounts match your search.</div> : null}
+      </div>
+    ) : section === 'audit' ? (
+      <div className="vx-admin-table-wrap"><table className="vx-admin-table"><thead><tr><th>WHEN</th><th>ACTOR</th><th>ACTION</th><th>TARGET</th><th>DETAILS</th></tr></thead>
+        <tbody>{auditLogs.map(log => <tr key={log.id}>
+          <td><strong>{log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}</strong></td>
+          <td><strong>{log.actorName || 'Former account'}</strong><small>{log.actorEmail || log.actorUserId}</small></td>
+          <td><span className="vx-admin-role">{log.action.replace(/[._]/g, ' ')}</span></td>
+          <td><strong>{log.targetType}</strong><small>{log.targetId}</small></td>
+          <td><small>{Object.entries(log.details || {}).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : String(value)}`).join(' · ') || '—'}</small></td>
+        </tr>)}</tbody></table>
+        {!auditLogs.length ? <div className="vx-admin-empty">No administrative actions have been recorded yet.</div> : null}
       </div>
     ) : (
       <div className="vx-admin-table-wrap"><table className="vx-admin-table"><thead><tr><th>WORKSPACE</th><th>SLUG</th><th>MEMBERS</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
