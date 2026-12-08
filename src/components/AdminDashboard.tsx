@@ -51,7 +51,18 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers || {})
     }
   });
-  const payload = await response.json().catch(() => ({}));
+  const contentType = response.headers.get('content-type') || '';
+  if (!/application\\/json|application\\/[a-z0-9.+-]+\\+json/i.test(contentType)) {
+    throw new Error(`API endpoint "${path}" returned a non-JSON response (HTTP ${response.status}). The deployment may not be routing this API path correctly.`);
+  }
+
+  let payload: any;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error(`API endpoint "${path}" returned invalid JSON (HTTP ${response.status}).`);
+  }
+
   if (!response.ok) {
     const message = getApiErrorMessage(payload?.error)
       || getApiErrorMessage(payload?.message)
