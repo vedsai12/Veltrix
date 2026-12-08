@@ -746,20 +746,6 @@ async function getDatabase(): Promise<DatabaseQuery> {
   return databaseClient;
 }
 
-async function recordAdminAudit(db: DatabaseQuery, event: {
-  actorUserId: string;
-  action: string;
-  targetType: string;
-  targetId: string;
-  organizationId?: string | null;
-  details?: Record<string, unknown>;
-}) {
-  await db`INSERT INTO sf_admin_audit_logs
-    (id, actor_user_id, action, target_type, target_id, organization_id, details)
-    VALUES (${randomUUID()}, ${event.actorUserId}, ${event.action}, ${event.targetType}, ${event.targetId},
-      ${event.organizationId ?? null}, ${JSON.stringify(event.details ?? {})}::jsonb)`;
-}
-
 function toSavedCompetitor(row: any) {
   return {
     id: row.id,
@@ -1597,16 +1583,16 @@ export async function createApp() {
     if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot edit your own Super Admin account from this screen.' });
     try {
       const db = await getDatabase();
-      const rows = await db`
-        UPDATE sf_users SET full_name = COALESCE(${fullName}, full_name), email = COALESCE(${email}, email)
-        WHERE id = ${id} AND system_role <> 'super_admin'
-        RETURNING id, email, full_name, system_role, status
-      ` as any[];
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_users SET full_name = COALESCE(${fullName}, full_name), email = COALESCE(${email}, email)
+          WHERE id = ${id} AND system_role <> 'super_admin'
+          RETURNING id, email, full_name, system_role, status`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'user.updated', 'user', ${id},
+            ${JSON.stringify({ updatedFields: [ ...(fullName !== null ? ['fullName'] : []), ...(email !== null ? ['email'] : []) ] })}::jsonb
+          WHERE EXISTS (SELECT 1 FROM sf_users WHERE id = ${id} AND system_role <> 'super_admin')`
+      ]) as any[];
       if (!rows.length) return res.status(404).json({ error: 'User not found.' });
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'user.updated', targetType: 'user', targetId: id,
-        details: { updatedFields: [ ...(fullName !== null ? ['fullName'] : []), ...(email !== null ? ['email'] : []) ] }
-      });
       res.json({ success: true, user: rows[0] });
     } catch (error: any) {
       res.status(error?.code === '23505' ? 409 : 500).json({ error: error?.code === '23505' ? 'That email is already registered.' : 'Unable to update user.' });
@@ -1620,13 +1606,15 @@ export async function createApp() {
     const status = req.params.action === 'suspend' ? 'suspended' : 'active';
     try {
       const db = await getDatabase();
-      const rows = await db`UPDATE sf_users SET status = ${status} WHERE id = ${id} AND system_role <> 'super_admin' RETURNING id, status` as any[];
+      const action = status === 'suspended' ? 'user.suspended' : 'user.restored';
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_users SET status = ${status} WHERE id = ${id} AND system_role <> 'super_admin' RETURNING id, status`,
+        txn`DELETE FROM sf_sessions WHERE user_id = ${id} AND ${status === 'suspended'}`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, ${action}, 'user', ${id}, ${JSON.stringify({ status })}::jsonb
+          WHERE EXISTS (SELECT 1 FROM sf_users WHERE id = ${id} AND status = ${status} AND system_role <> 'super_admin')`
+      ]) as any[];
       if (!rows.length) return res.status(404).json({ error: 'User not found or protected administrator account.' });
-      if (status === 'suspended') await db`DELETE FROM sf_sessions WHERE user_id = ${id}`;
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: status === 'suspended' ? 'user.suspended' : 'user.restored',
-        targetType: 'user', targetId: id, details: { status }
-      });
       res.json({ success: true, id: rows[0].id, status: rows[0].status });
     } catch {
       res.status(500).json({ error: 'Unable to change account status.' });
@@ -1639,12 +1627,17 @@ export async function createApp() {
     if (id === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
     try {
       const db = await getDatabase();
-      const deletedRows = await db`SELECT veltrix_delete_user(${id}) AS deleted` as any[];
+      const deletedRows = await db`
+        WITH deletion AS MATERIALIZED (SELECT veltrix_delete_user(${id}) AS deleted),
+        logged AS (
+          INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'user.deleted', 'user', ${id},
+            '{"deletionPolicy":"workspace_membership_and_ownership_rules_applied"}'::jsonb
+          FROM deletion WHERE deleted RETURNING id
+        )
+        SELECT deletion.deleted FROM deletion LEFT JOIN logged ON true
+      ` as any[];
       if (!deletedRows[0]?.deleted) return res.status(404).json({ error: 'User not found or protected administrator account.' });
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'user.deleted', targetType: 'user', targetId: id,
-        details: { deletionPolicy: 'workspace_membership_and_ownership_rules_applied' }
-      });
       res.json({ success: true, id });
     } catch (error: any) {
       res.status(500).json({ error: error?.message || 'Unable to delete user.' });
@@ -1672,12 +1665,14 @@ export async function createApp() {
     if (name.length < 2) return res.status(400).json({ error: 'Workspace name must contain at least two characters.' });
     try {
       const db = await getDatabase();
-      const rows = await db`UPDATE sf_organizations SET name = ${name} WHERE id = ${String(req.params.id || '').slice(0, 80)} RETURNING id, name` as any[];
+      const organizationId = String(req.params.id || '').slice(0, 80);
+      const [rows] = await db.transaction((txn) => [
+        txn`UPDATE sf_organizations SET name = ${name} WHERE id = ${organizationId} RETURNING id, name`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'workspace.renamed', 'workspace', ${organizationId}, ${organizationId},
+            '{"updatedFields":["name"]}'::jsonb WHERE EXISTS (SELECT 1 FROM sf_organizations WHERE id = ${organizationId})`
+      ]) as any[];
       if (!rows.length) return res.status(404).json({ error: 'Organization not found.' });
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'workspace.renamed', targetType: 'workspace',
-        targetId: String(rows[0].id), organizationId: String(rows[0].id), details: { updatedFields: ['name'] }
-      });
       res.json({ success: true, organization: rows[0] });
     } catch {
       res.status(500).json({ error: 'Unable to update workspace.' });
@@ -1720,14 +1715,12 @@ export async function createApp() {
       const rawToken = randomBytes(32).toString('base64url');
       const invitationId = randomUUID();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      await db`
-        INSERT INTO sf_invitations (id, organization_id, email, role, token_hash, created_by, expires_at)
-        VALUES (${invitationId}, ${req.veltrixUser.organizationId}, ${email}, ${role}, ${hashSessionToken(rawToken)}, ${req.veltrixUser.id}, ${expiresAt.toISOString()})
-      `;
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'invitation.created', targetType: 'invitation',
-        targetId: invitationId, organizationId: req.veltrixUser.organizationId, details: { role }
-      });
+      await db.transaction((txn) => [
+        txn`INSERT INTO sf_invitations (id, organization_id, email, role, token_hash, created_by, expires_at)
+          VALUES (${invitationId}, ${req.veltrixUser.organizationId}, ${email}, ${role}, ${hashSessionToken(rawToken)}, ${req.veltrixUser.id}, ${expiresAt.toISOString()})`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          VALUES (${randomUUID()}, ${req.veltrixUser.id}, 'invitation.created', 'invitation', ${invitationId}, ${req.veltrixUser.organizationId}, ${JSON.stringify({ role })}::jsonb)`
+      ]);
       const origin = typeof req.headers.origin === 'string' ? req.headers.origin : `https://${String(req.headers.host || 'veltrix-product.vercel.app')}`;
       const inviteUrl = new URL('/', origin);
       inviteUrl.searchParams.set('invite', rawToken);
@@ -1750,16 +1743,14 @@ export async function createApp() {
         LIMIT 1
       ` as any[];
       if (!rows.length) return res.status(400).json({ error: 'This invitation is invalid, expired, or belongs to another email address.' });
-      await db`
-        INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
-        VALUES (${randomUUID()}, ${rows[0].organization_id}, ${req.veltrixUser.id}, ${rows[0].role}, 'active')
-        ON CONFLICT (organization_id, user_id) DO NOTHING
-      `;
-      await db`UPDATE sf_invitations SET used_at = now() WHERE id = ${rows[0].id}`;
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'invitation.accepted', targetType: 'invitation',
-        targetId: String(rows[0].id), organizationId: String(rows[0].organization_id), details: { role: String(rows[0].role) }
-      });
+      await db.transaction((txn) => [
+        txn`INSERT INTO sf_org_members (id, organization_id, user_id, role, status)
+          VALUES (${randomUUID()}, ${rows[0].organization_id}, ${req.veltrixUser.id}, ${rows[0].role}, 'active')
+          ON CONFLICT (organization_id, user_id) DO NOTHING`,
+        txn`UPDATE sf_invitations SET used_at = now() WHERE id = ${rows[0].id}`,
+        txn`INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          VALUES (${randomUUID()}, ${req.veltrixUser.id}, 'invitation.accepted', 'invitation', ${String(rows[0].id)}, ${String(rows[0].organization_id)}, ${JSON.stringify({ role: String(rows[0].role) })}::jsonb)`
+      ]);
       res.json({ success: true });
     } catch {
       res.status(500).json({ error: 'Unable to accept invitation.' });
@@ -1775,18 +1766,22 @@ export async function createApp() {
       const [, deletedRows] = await db.transaction((txn) => [
         // Serialize member removal with account deletion and invitation acceptance.
         txn`SELECT id FROM sf_organizations WHERE id = ${req.veltrixUser.organizationId} FOR UPDATE`,
-        txn`DELETE FROM sf_org_members
+        txn`WITH deleted AS (
+          DELETE FROM sf_org_members
           WHERE organization_id = ${req.veltrixUser.organizationId}
             AND user_id = ${targetUserId}
             AND role <> 'owner'
             AND (${req.veltrixUser.organizationRole === 'owner'} OR role <> 'admin')
-          RETURNING user_id`
+          RETURNING user_id
+        ), logged AS (
+          INSERT INTO sf_admin_audit_logs (id, actor_user_id, action, target_type, target_id, organization_id, details)
+          SELECT ${randomUUID()}, ${req.veltrixUser.id}, 'workspace.member_removed', 'user', ${targetUserId},
+            ${req.veltrixUser.organizationId}, '{"membershipRemoved":true}'::jsonb
+          FROM deleted RETURNING id
+        )
+        SELECT deleted.user_id FROM deleted LEFT JOIN logged ON true`
       ]) as any[];
       if (!deletedRows.length) return res.status(404).json({ error: 'Member not found or protected workspace administrator.' });
-      await recordAdminAudit(db, {
-        actorUserId: req.veltrixUser.id, action: 'workspace.member_removed', targetType: 'user',
-        targetId: targetUserId, organizationId: req.veltrixUser.organizationId, details: { membershipRemoved: true }
-      });
       res.json({ success: true, id: targetUserId });
     } catch {
       res.status(500).json({ error: 'Unable to remove workspace member.' });
