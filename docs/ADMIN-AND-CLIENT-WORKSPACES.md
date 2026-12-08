@@ -65,6 +65,7 @@ Super Admin identity is protected from the account edit, suspend, and delete con
 
 - The `feat/admin-multitenant-management` Preview deployment uses the branch-scoped `VELTRIX_PREVIEW_APP_DATABASE_URL` secret.
 - That secret points to the empty `veltrix_preview` database using the restricted `veltrix_preview_app` role.
+- The server creates tenant-ownership and account-deletion functions only when they are missing. It does not attempt `CREATE OR REPLACE` on functions already owned by the database-owner role, which avoids permission failures when the app runs under the restricted Preview role.
 - When `VERCEL_ENV=preview`, the server uses only `VELTRIX_PREVIEW_APP_DATABASE_URL`. It does not fall back to the integration-managed `DATABASE_URL`, `POSTGRES_URL`, or `POSTGRES_PRISMA_URL`. If the Preview-specific variable is missing, database-backed routes fail closed.
 - The Preview `VELTRIX_SUPER_ADMIN_USER_ID` variable is scoped to `feat/admin-multitenant-management`. The Production Super Admin ID is a separate setting and has not been changed by Preview testing.
 - Production continues to use its existing Vercel/Neon connection variables. This PR's Preview verification did not migrate or write to the Production database.
