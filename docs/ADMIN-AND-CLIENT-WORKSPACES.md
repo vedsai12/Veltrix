@@ -31,12 +31,21 @@ To obtain the ID, sign in to the live site in your browser, then open `https://v
 
 Super Admin identity is protected from the account edit, suspend, and delete controls.
 
+## Administrative audit history
+
+- The Administration screen includes a Super Admin-only **Audit log** tab showing the latest 100 recorded events.
+- Events include account edits, suspensions, restorations, deletions, workspace renames, invitation creation/acceptance, and workspace-member removal.
+- Each event records the actor, action, target identifiers, workspace identifier when applicable, timestamp, and limited metadata such as changed field names or resulting status.
+- Passwords, session tokens, invitation tokens, API keys, and secret values are never included in audit metadata.
+- Audit records use independent identifiers without account/workspace cascade foreign keys, so the history remains available after the target account or workspace is deleted.
+- The audit table and indexes are initialized idempotently with the database schema. There is no audit-log deletion UI or retention job in this release.
+
 ## Before onboarding paying customers
 
 - Configure and verify an email delivery provider for account verification and invitation delivery.
 - Run a multi-account isolation test with at least two distinct client organizations and two users in one organization.
 - Verify database backups and restore procedures before enabling permanent account deletion for live customer data.
-- Add audit logging and production monitoring for administrative actions.
+- Add production monitoring and an explicit audit-log retention policy.
 
 
 ## Password recovery
@@ -79,7 +88,7 @@ The latest Preview deployment passed the Vercel build (server bundle, TypeScript
 - Set the Production-only `VELTRIX_SUPER_ADMIN_USER_ID` to the intended existing Production account before the first database-backed request after deployment.
 - For customer password-reset email, verify a sending domain in Resend and set Production `VELTRIX_EMAIL_FROM` to an address on that domain. The `onboarding@resend.dev` test sender is only suitable for the Resend account's own address.
 - Invitation links are generated for copying and sending manually; invitation email delivery is not implemented.
-- Confirm a backup/restore procedure and add administrative audit logging and production monitoring before enabling permanent deletion for customer data.
+- Confirm a backup/restore procedure and production monitoring before enabling permanent deletion for customer data. Administrative audit history is implemented in this PR; retention controls remain future work.
 
 There is no automated test script in the current `package.json`; the feature checks above are manual Preview tests, not a substitute for the remaining authorization, tenant-isolation, and Production migration checks.
 
