@@ -1690,9 +1690,17 @@ export async function createApp() {
     if (targetUserId === req.veltrixUser.id) return res.status(400).json({ error: 'You cannot remove yourself from the workspace.' });
     try {
       const db = await getDatabase();
-      const target = await db`SELECT id, role FROM sf_org_members WHERE organization_id = ${req.veltrixUser.organizationId} AND user_id = ${targetUserId} LIMIT 1` as any[];
-      if (!target.length || target[0].role === 'owner' || (target[0].role === 'admin' && req.veltrixUser.organizationRole !== 'owner')) return res.status(404).json({ error: 'Member not found or protected workspace administrator.' });
-      await db`DELETE FROM sf_org_members WHERE organization_id = ${req.veltrixUser.organizationId} AND user_id = ${targetUserId}`;
+      const [, deletedRows] = await db.transaction((txn) => [
+        // Serialize member removal with account deletion and invitation acceptance.
+        txn`SELECT id FROM sf_organizations WHERE id = ${req.veltrixUser.organizationId} FOR UPDATE`,
+        txn`DELETE FROM sf_org_members
+          WHERE organization_id = ${req.veltrixUser.organizationId}
+            AND user_id = ${targetUserId}
+            AND role <> 'owner'
+            AND (${req.veltrixUser.organizationRole === 'owner'} OR role <> 'admin')
+          RETURNING user_id`
+      ]) as any[];
+      if (!deletedRows.length) return res.status(404).json({ error: 'Member not found or protected workspace administrator.' });
       res.json({ success: true, id: targetUserId });
     } catch {
       res.status(500).json({ error: 'Unable to remove workspace member.' });
