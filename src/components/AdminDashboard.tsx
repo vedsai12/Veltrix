@@ -52,7 +52,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
   });
   const contentType = response.headers.get('content-type') || '';
-  if (!/application\\/json|application\\/[a-z0-9.+-]+\\+json/i.test(contentType)) {
+  if (!contentType.toLowerCase().includes('application/json') && !contentType.toLowerCase().includes('+json')) {
     throw new Error(`API endpoint "${path}" returned a non-JSON response (HTTP ${response.status}). The deployment may not be routing this API path correctly.`);
   }
 
