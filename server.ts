@@ -695,7 +695,24 @@ async function getDatabase(): Promise<DatabaseQuery> {
         "END;",
         "$veltrix_migration$"
       ].join("\n");
-      await sql.query(migrationFunctionSql, []);
+      // Existing functions may be owned by the database-owner role while the
+      // Preview app connects with a restricted runtime role. Never replace a
+      // function the runtime role does not own; create only missing functions.
+      const migrationFunctionState = await sql`
+        SELECT
+          to_regprocedure('public.veltrix_apply_tenant_ownership_migration(text)') IS NOT NULL AS migration_exists,
+          to_regprocedure('public.veltrix_delete_user(text)') IS NOT NULL AS delete_user_exists
+      ` as any[];
+      if (!migrationFunctionState[0]?.migration_exists) {
+        try {
+          await sql.query(migrationFunctionSql, []);
+        } catch (error) {
+          const [check] = await sql`
+            SELECT to_regprocedure('public.veltrix_apply_tenant_ownership_migration(text)') IS NOT NULL AS exists
+          ` as any[];
+          if (!check?.exists) throw error;
+        }
+      }
       const deleteUserFunctionSql = [
         "CREATE OR REPLACE FUNCTION veltrix_delete_user(target_user_id text)",
         "RETURNS boolean LANGUAGE plpgsql AS $veltrix_delete$",
@@ -733,8 +750,16 @@ async function getDatabase(): Promise<DatabaseQuery> {
         "END;",
         "$veltrix_delete$"
       ].join("\n");
-      await sql.query(deleteUserFunctionSql, []);
-
+      if (!migrationFunctionState[0]?.delete_user_exists) {
+        try {
+          await sql.query(deleteUserFunctionSql, []);
+        } catch (error) {
+          const [check] = await sql`
+            SELECT to_regprocedure('public.veltrix_delete_user(text)') IS NOT NULL AS exists
+          ` as any[];
+          if (!check?.exists) throw error;
+        }
+      }
 
     })().catch(error => {
       databaseSchemaPromise = null;
