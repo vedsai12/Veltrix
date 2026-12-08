@@ -38,6 +38,7 @@ Super Admin identity is protected from the account edit, suspend, and delete con
 - Each event records the actor, action, target identifiers, workspace identifier when applicable, timestamp, and limited metadata such as changed field names or resulting status.
 - Passwords, session tokens, invitation tokens, API keys, and secret values are never included in audit metadata.
 - Audit records use independent identifiers without account/workspace cascade foreign keys, so the history remains available after the target account or workspace is deleted.
+- Each logged mutation and its audit row are committed in the same database transaction (or statement), so a failed audit write rolls the associated change back.
 - The audit table and indexes are initialized idempotently with the database schema. There is no audit-log deletion UI or retention job in this release.
 
 ## Before onboarding paying customers
