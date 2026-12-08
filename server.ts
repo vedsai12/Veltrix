@@ -681,7 +681,7 @@ async function getDatabase(): Promise<DatabaseQuery> {
         "  END IF;",
         "END;",
         "$veltrix_migration$"
-      ].join(\"\\n\");
+      ].join("\n");
       await sql.query(migrationFunctionSql, []);
       const deleteUserFunctionSql = [
         "CREATE OR REPLACE FUNCTION veltrix_delete_user(target_user_id text)",
@@ -719,7 +719,7 @@ async function getDatabase(): Promise<DatabaseQuery> {
         "  RETURN FOUND;",
         "END;",
         "$veltrix_delete$"
-      ].join(\"\\n\");
+      ].join("\n");
       await sql.query(deleteUserFunctionSql, []);
 
 
