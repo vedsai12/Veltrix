@@ -88,5 +88,5 @@ There is no automated test script in the current `package.json`; the feature che
 - A normal-user session requested `GET /api/admin/overview` in the same browser and received HTTP 403 with `Super Admin access required.`
 - A temporary Preview database fixture was created in two separate client organizations. Organization-scoped reads for competitors, research reports, and competitor snapshots returned only each organization's own fixture; cross-organization fixture reads returned zero rows.
 - All six temporary QA records were deleted after the check; no fixture records remain.
-- This is a database/query-scope check, not a full browser-driven, two-session end-to-end test of the HTTP routes. Run that final test with two authenticated client accounts before production rollout.
+- The project owner also completed the two-account browser test: a competitor saved in one client workspace was not visible in the other workspace, and remained available when returning to the owning account.
 
